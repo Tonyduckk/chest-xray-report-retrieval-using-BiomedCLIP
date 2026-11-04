@@ -1,0 +1,120 @@
+"""加载冻结的 BiomedCLIP，定义唯一要训练的层及 TA 要求的对比目标。"""
+
+import json
+from pathlib import Path
+
+import open_clip
+import torch
+import torch.nn.functional as F
+from huggingface_hub import snapshot_download
+from torch import nn
+
+from ..utils import device
+
+
+# 使用官方模型卡的本地配置加载方式；只在调用时下载，不在 import 时下载。
+def load_encoder(cfg, *, revision=None):
+    """
+    Load the paired BiomedCLIP encoders with all parameters frozen.
+
+    Args:
+    - cfg: Config specifying the model repository, revision, and cache path.
+    - revision: Optional revision override, used to match cached features.
+
+    Returns:
+    - A tuple (model, preprocess, tokenizer, resolved_revision, specification).
+      The model is in evaluation mode on the selected CPU or CUDA device.
+
+    Notes:
+    - Downloads model files when they are not already cached.
+    """
+    snapshot = Path(snapshot_download(cfg.model_repo, revision=revision or cfg.model_revision,
+        allow_patterns=["open_clip_config.json", "open_clip_pytorch_model.bin"],
+        cache_dir=str(cfg.model_dir / "hf_cache")))
+    specification = json.loads((snapshot / "open_clip_config.json").read_text(encoding="utf-8"))
+    from open_clip.factory import _MODEL_CONFIGS
+    name = "iu_biomedclip"
+    _MODEL_CONFIGS[name] = specification["model_cfg"]
+    model, _, preprocess = open_clip.create_model_and_transforms(name,
+        pretrained=str(snapshot / "open_clip_pytorch_model.bin"),
+        **{f"image_{key}": value for key, value in specification.get("preprocess_cfg", {}).items()})
+    model.requires_grad_(False).eval().to(device())
+    tokenizer = open_clip.get_tokenizer(name)
+    return model, preprocess, tokenizer, snapshot.name, specification
+
+
+# 初始为恒等变换，所以训练前的 adapter 与 frozen baseline 一致。
+class ImageAdapter(nn.Module):
+    """Learn an image projection while keeping the pretrained encoders fixed."""
+    def __init__(self, dimension=512):
+        """
+        Initialize a bias-free linear projection as the identity matrix.
+
+        Args:
+        - dimension: Input and output embedding size; 512 for this model.
+        """
+        super().__init__()
+        self.projection = nn.Linear(dimension, dimension, bias=False)
+        nn.init.eye_(self.projection.weight)
+
+    def forward(self, images):
+        """
+        Project image embeddings and normalize them for cosine retrieval.
+
+        Args:
+        - images: Floating-point tensor of shape (batch_size, dimension).
+
+        Returns:
+        - A tensor of the same shape, L2-normalized along the last dimension.
+        """
+        return F.normalize(self.projection(images), dim=-1)
+
+
+# 单方向 image→report InfoNCE：L = -mean_i log exp(s_ii/τ) / sum_j exp(s_ij/τ)。
+# features 已 L2 归一化，点积即 cosine；对角线是正例，batch 其余报告是负例。
+# 没有 hard-negative mining、额外队列或 test negatives。
+def contrastive_loss(image_vectors, text_vectors, temperature):
+    """
+    Compute the image-to-report InfoNCE loss using in-batch negatives.
+
+    Args:
+    - image_vectors: L2-normalized image tensor of shape (B, D), with B >= 2.
+    - text_vectors: L2-normalized report tensor of shape (B, D), on the same
+      device. Row i must be the report paired with image row i.
+    - temperature: Positive scalar that scales the cosine-similarity logits.
+
+    Returns:
+    - A scalar loss tensor, averaged over the B image queries.
+
+    Notes:
+    - Diagonal pairs are positives; the other B-1 reports are negatives.
+    - Gradients flow through the adapted image vectors during training.
+    """
+    if temperature <= 0 or len(image_vectors) < 2:
+        raise ValueError("Positive temperature and at least two pairs are required")
+    logits = image_vectors @ text_vectors.T / temperature
+    return F.cross_entropy(logits, torch.arange(len(logits), device=logits.device))
+
+
+# checkpoint 必须与当前特征/数据一致，避免不小心对错误 split 评估。
+def load_adapter(cfg, signature):
+    """
+    Restore the best adapter checkpoint for the current feature set.
+
+    Args:
+    - cfg: Config whose run_dir contains best.pt.
+    - signature: Expected data/model feature signature from load_features.
+
+    Returns:
+    - An ImageAdapter in evaluation mode with frozen parameters, on the
+      selected CPU or CUDA device.
+
+    Raises:
+    - ValueError: If the checkpoint and feature signatures do not match.
+    """
+    record = torch.load(cfg.run_dir / "best.pt", map_location="cpu", weights_only=True)
+    if record["feature_signature"] != signature:
+        raise ValueError("Checkpoint uses different data/model features; retrain with a new run_name")
+    adapter = ImageAdapter(record["dimension"])
+    adapter.load_state_dict(record["state_dict"])
+    return adapter.requires_grad_(False).eval().to(device())

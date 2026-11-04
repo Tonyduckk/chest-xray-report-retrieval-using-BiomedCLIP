@@ -1,0 +1,38 @@
+# Target: Python 3.11, Windows x64, NVIDIA RTX 5060.
+# Install from project/: python -m pip install -r requirements.txt
+# All project/Notebook dependencies below use exact versions.
+# Standard-library modules (pathlib, json, etc.) come with Python.
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+# GPU runtime: matched official CUDA 12.8 wheels.
+torch==2.7.1+cu128
+torchvision==0.22.1+cu128
+
+# Paired vision-language model and CheXbert's BERT implementation.
+open_clip_torch==2.23.0
+transformers==4.35.2
+timm==0.9.12
+huggingface-hub==0.26.2
+
+# Model loading/tokenization dependencies, also explicitly pinned.
+tokenizers==0.15.2
+safetensors==0.4.5
+ftfy==6.3.1
+regex==2024.11.6
+sentencepiece==0.2.0
+protobuf==5.29.2
+
+# Arrays, tables, splitting, images, plots and progress bars.
+numpy==1.26.4
+pandas==2.2.3
+scikit-learn==1.5.2
+scipy==1.14.1
+Pillow==11.0.0
+matplotlib==3.9.2
+tqdm==4.67.1
+
+# Notebook interface, kernel, display/autoreload and progress widgets.
+jupyterlab==4.3.4
+ipykernel==6.29.5
+ipython==8.30.0
+ipywidgets==8.1.5
