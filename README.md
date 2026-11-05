@@ -1,6 +1,8 @@
 # IU X-Ray 报告检索：assignment 风格模块版
 
-上传与更新 GitHub 的步骤见 [GitHub 上传指南](github_upload_zh.md)。仓库只包含代码、Notebook、文档和图表；数据集、权重、特征缓存与实验输出保留本地，由 `.gitignore` 排除。数据来源与获取方式见 [下载说明](download_links_zh.md)。
+仓库包含代码、Notebook、README 和图表；数据集、权重、特征缓存与实验输出保留本地，由 `.gitignore` 排除。个人计划文件在 `plan/`，目前也不上传。其他人需要的下载入口和复现步骤直接列在本 README，运行项目不依赖这些个人计划文件。
+
+换电脑或新开聊天继续时，先读 [项目交接说明](PROJECT_HANDOFF.md)，里面记录了已确定的方法、尚未实现的双视角计划和运行约定。
 
 结构参考本地 `PA/assignment2_colab/assignment2/`：根目录按任务分 Notebook，共享实现放在 Python 包中，`data_utils.py` 管数据、`solver.py` 管训练、模型放在子目录。这里使用自己的 `retrieval/` 包，不改动 assignment 文件；保留 PyTorch 自动求导。每个 Notebook 代码格前都有中文说明，模块中的功能段也有注释。代码没有代你运行，未产生实验结果。
 
@@ -71,6 +73,24 @@ project/
 **患者划分的实际限制：**你的 CSV 只有 study `uid`，没有独立 `patient_id`。若有可靠映射，在 `Config.patient_map_csv` 设置包含 `uid,patient_id` 的 CSV。没有映射时，仅在核实这个 IU 数据版本确为每位患者一个 study 后，显式设置 `allow_study_proxy=True`；输出会写明这是 study-proxy 假设，不能称为独立验证的 patient-level split。默认关闭，避免无声地违反 proposal。不能用随机生成的 patient ID 来补齐。
 
 一份 study 保留一张 frontal；同患者及完全相同像素的图像绑定同组，约 70/15/15 分 train/val/test。人数/组数导致实际比例略有差异。两段报告都为空则剔除，缺失/不可读图像数量和划分依据写入 `data_audit.json`。改变原始图像或 CSV 后应重新准备数据并提取特征。
+
+## 别人从 GitHub 获取代码后，需要准备什么？
+
+第一次获取项目使用 `git clone`；已经有本地仓库时才使用 `git pull` 更新。更新代码不会自动删除已经放在本地的 dataset、模型缓存或训练输出，也不必每次重新下载它们。
+
+| 项目 | 是否需要另行准备 | 具体做法 |
+|---|---|---|
+| Python 与依赖库 | 新环境需要安装 | 使用 Python 3.11，执行上面的 `python -m pip install -r requirements.txt`。当前清单面向 NVIDIA GPU/CUDA 12.8；其他平台需要选择适用的 PyTorch 构建。 |
+| IU 图像和两张 CSV | 需要手动下载 | 从 [IU Kaggle 整理版](https://www.kaggle.com/datasets/raddar/chest-xrays-indiana-university) 获取，按上面的 dataset 结构放置；使用两个 CSV 建立图像与报告对应。不是去下载 BiomedCLIP 的 PMC-15M 预训练数据。 |
+| 患者映射或 study-proxy 配置 | 需要核实并设置 | 按上一节配置 patient_map_csv；无独立患者映射时，只有核实每位患者一个 study 的来源假设后，才显式打开 allow_study_proxy。不能只安装依赖就跳过这项数据设置。 |
+| BiomedCLIP 权重与配置 | 首次自动下载 | Notebook 01 调用 load_encoder 时，从 [官方模型库](https://huggingface.co/microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224) 下载权重和配置；相关文字模型/tokenizer 文件也由加载工具按需获取。之后复用本地缓存。 |
+| CheXbert 源码和 checkpoint | 仅临床指标阶段需要额外下载 | 从 [官方源码](https://github.com/stanfordmlgroup/CheXbert) 下载到 external/CheXbert，从其 README 的 [checkpoint 入口](https://stanfordmedicine.box.com/s/c3stck6w6dol3h36grdc97xoydzxd7w9) 获取权重，设置 chexbert_repo 和 chexbert_checkpoint。只跑基础检索不需要它们。 |
+| 数据清单、split、图文特征 | 本地运行生成 | 运行 Notebook 01，保存到 outputs/core_retrieval。它们不是 GitHub 下载时自带的文件。 |
+| 训练好的小层 W | 当前仓库不提供 | 运行 Notebook 02 训练，生成 best.pt；冻结 baseline 不需要 W。只下载源码不会得到作者机器上的训练结果。 |
+
+实际顺序：准备环境与 IU 数据、核实数据分组依据、运行 01 生成清单与特征、运行 02 得到 baseline 并训练 W、选好设置后运行 03、最后用 04 查看案例和热图。要运行 03 的 CheXbert 部分，再准备相应官方源码与权重。
+
+`outputs/` 当前整目录忽略。如果以后要分享正式指标表、训练曲线或划分 ID，可整理到不被忽略的 `results/` 或 `figures/` 并主动提交。复用别人训练好的 W 还需要与它匹配的数据和特征版本；当前最直接的复现方式是按相同设置重新生成特征并训练。
 
 ## TA 三项建议如何实现
 
