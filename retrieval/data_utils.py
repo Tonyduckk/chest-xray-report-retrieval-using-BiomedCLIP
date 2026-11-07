@@ -1,4 +1,4 @@
-"""参考 assignment 的 data_utils.py：读取、清理并划分 IU 配对数据。"""
+"""Build one shared frontal/lateral cohort and a reproducible grouped split."""
 
 import hashlib
 from pathlib import Path
@@ -9,45 +9,36 @@ import pandas as pd
 from PIL import Image
 from sklearn.model_selection import GroupShuffleSplit
 
-from .utils import save_json
+from .utils import file_hash, save_json
 
 
-# 仅整理空白，保留否定、左右侧、尺寸等医学语义。
 def clean_text(value):
-    """
-    Normalize whitespace while preserving the report's wording.
-
-    Args:
-    - value: Text value to convert to a string and clean.
-
-    Returns:
-    - A stripped string with consecutive whitespace replaced by one space.
-    """
+    """Normalize whitespace without removing negation, laterality or numbers."""
     return re.sub(r"\s+", " ", str(value)).strip()
 
 
 def prepare_data(cfg):
-    """
-    Build frontal image-report pairs and save a fixed grouped split.
+    """Prepare the common cohort used by all four methods.
 
     Args:
-    - cfg: Config containing dataset paths, patient mapping or explicit
-      study-proxy permission, split fractions, and the split seed.
+    - cfg: Dataset paths, grouping evidence, split fractions and random seed.
 
     Returns:
-    - A pandas DataFrame with one row per retained study and columns uid,
-      image_path, report, image_hash, patient_id, group_id, and split.
+    - One row per study with frontal_path, lateral_path, report and split.
 
     Notes:
-    - Same-patient and identical-image studies stay in the same split.
-    - Saves manifest.csv and data_audit.json under cfg.output_dir.
-    - Study-proxy mode relies on a declared assumption about patient identity.
+    - Chooses the first readable file by filename for each view.
+    - Patients and identical pixels in EITHER view cannot cross splits.
+    - Refuses to replace a different saved manifest; use a new output_dir.
     """
-    if cfg.patient_map_csv is None and not cfg.allow_study_proxy:
-        raise ValueError("Set patient_map_csv. If IU provenance confirms one study per patient, "
-                         "explicitly set allow_study_proxy=True and disclose this assumption.")
-    reports = pd.read_csv(cfg.data_dir / "indiana_reports.csv", dtype=str, keep_default_na=False)
-    projections = pd.read_csv(cfg.data_dir / "indiana_projections.csv", dtype=str, keep_default_na=False)
+    if cfg.patient_map_csv is None:
+        if not cfg.allow_study_proxy or not cfg.study_proxy_reason.strip():
+            raise ValueError("Provide patient_map_csv, or verify the one-study-per-patient "
+                             "provenance and set allow_study_proxy=True plus study_proxy_reason.")
+    reports_path = cfg.data_dir / "indiana_reports.csv"
+    projections_path = cfg.data_dir / "indiana_projections.csv"
+    reports = pd.read_csv(reports_path, dtype=str, keep_default_na=False)
+    projections = pd.read_csv(projections_path, dtype=str, keep_default_na=False)
     for frame, required in ((reports, {"uid", "findings", "impression"}),
                             (projections, {"uid", "filename", "projection"})):
         if not required.issubset(frame.columns):
@@ -57,85 +48,110 @@ def prepare_data(cfg):
             raise ValueError("Empty study UID")
     reports = reports.drop_duplicates()
     if reports.uid.duplicated().any():
-        raise ValueError("Conflicting report rows for the same UID")
+        raise ValueError("Conflicting reports for the same UID")
     for column in ("findings", "impression"):
         reports[column] = reports[column].map(clean_text)
     reports["report"] = reports.apply(lambda row: " ".join(
         f"{name}: {row[key]}" for key, name in
         (("impression", "Impression"), ("findings", "Findings")) if row[key]), axis=1)
-
-    # 每个 study 固定取文件名排序第一张存在的 frontal，避免一份报告重复计分。
-    frontal = projections.loc[projections.projection.str.strip().str.lower().eq("frontal")].copy()
-    frontal["image_path"] = frontal.filename.map(lambda name: str((cfg.image_dir / name).resolve()))
-    exists = frontal.image_path.map(lambda name: Path(name).is_file())
-    audit = {"raw_reports": len(reports), "missing_frontal_images": int((~exists).sum())}
-    frontal = frontal.loc[exists].sort_values(["uid", "filename"]).drop_duplicates("uid")
-    audit["studies_without_frontal"] = int((~reports.uid.isin(frontal.uid)).sum())
-    rows = reports.merge(frontal[["uid", "image_path"]], on="uid", validate="one_to_one")
-    audit["empty_reports"] = int(rows.report.eq("").sum())
-    rows = rows.loc[rows.report.ne(""), ["uid", "image_path", "report"]].copy()
-
-    # 检查可读性并识别完全相同的图像；重复影像也不得跨 split。
-    hashes, unreadable = {}, []
-    for row in rows.itertuples():
-        try:
-            with Image.open(row.image_path) as image:
-                image = image.convert("RGB")
-                hashes[row.uid] = hashlib.sha256(str(image.size).encode() + image.tobytes()).hexdigest()
-        except (OSError, ValueError):
-            unreadable.append(row.uid)
-    rows = rows.loc[rows.uid.isin(hashes)].sort_values("uid").reset_index(drop=True)
-    rows["image_hash"] = rows.uid.map(hashes)
+    audit = {"raw_reports": len(reports), "empty_reports": int(reports.report.eq("").sum())}
+    projections["projection"] = projections.projection.str.strip().str.lower()
+    audit["unknown_view_rows"] = int((~projections.projection.isin(["frontal", "lateral"])).sum())
+    rows = reports.loc[reports.report.ne(""), ["uid", "findings", "impression", "report"]].copy()
+    unreadable, missing = [], []
+    chosen = {}
+    for view in ("frontal", "lateral"):
+        selected = []
+        candidates = projections.loc[projections.projection.eq(view)].sort_values(["uid", "filename"])
+        for uid, group in candidates.groupby("uid", sort=True):
+            for filename in group.filename:
+                image_path = (cfg.image_dir / filename).resolve()
+                if not image_path.is_file():
+                    missing.append(str(image_path))
+                    continue
+                try:
+                    with Image.open(image_path) as image:
+                        rgb = image.convert("RGB")
+                        digest = hashlib.sha256(str(rgb.size).encode() + rgb.tobytes()).hexdigest()
+                except (OSError, ValueError):
+                    unreadable.append(str(image_path))
+                    continue
+                selected.append({"uid": uid, f"{view}_path": str(image_path), f"{view}_hash": digest})
+                break
+        chosen[view] = pd.DataFrame(selected, columns=["uid", f"{view}_path", f"{view}_hash"])
+        audit[f"studies_without_readable_{view}"] = int((~reports.uid.isin(chosen[view].uid)).sum())
+        rows = rows.merge(chosen[view], on="uid", validate="one_to_one")
+    rows = rows.sort_values("uid").reset_index(drop=True)
     if len(rows) < 20:
-        raise ValueError("Too few usable studies; check data paths")
-
-    # 真正 patient-level split 需要可靠患者映射；study proxy 必须显式开启并披露。
+        raise ValueError("Fewer than 20 complete paired studies; check data and view paths")
+    rows["image_path"] = rows.frontal_path  # compatibility for case tables
+    normalized_reports = rows.report.str.lower().map(clean_text)
+    rows["report_group"] = normalized_reports.map(lambda text: hashlib.sha256(text.encode()).hexdigest())
     if cfg.patient_map_csv is not None:
         mapping = pd.read_csv(cfg.patient_map_csv, dtype=str, keep_default_na=False)
-        mapping = mapping[["uid", "patient_id"]].apply(lambda column: column.str.strip()).drop_duplicates()
+        mapping = mapping[["uid", "patient_id"]].apply(lambda col: col.str.strip()).drop_duplicates()
         if mapping.uid.duplicated().any() or mapping.eq("").any().any():
-            raise ValueError("Patient mapping has conflicting or empty IDs")
+            raise ValueError("Invalid patient mapping")
         rows = rows.merge(mapping, on="uid", how="left", validate="one_to_one")
         if rows.patient_id.isna().any():
-            raise ValueError("Patient mapping does not cover all retained studies")
+            raise ValueError("Patient mapping does not cover the shared cohort")
         split_basis = "provided patient IDs"
-    elif cfg.allow_study_proxy:
+    else:
         rows["patient_id"] = rows.uid
         split_basis = "study-proxy; patient identity not independently verified"
         warnings.warn(split_basis)
-
-    # 将同一患者及相同像素的 studies 合并到同一组，再以组为单位划分。
     parent = {uid: uid for uid in rows.uid}
 
-    def root(uid):
+    def root_of(uid):
         while parent[uid] != uid:
             parent[uid] = parent[parent[uid]]
             uid = parent[uid]
         return uid
 
-    for column in ("patient_id", "image_hash"):
-        for _, group in rows.groupby(column):
-            for uid in group.uid.iloc[1:]:
-                parent[root(uid)] = root(group.uid.iloc[0])
-    rows["group_id"] = rows.uid.map(root)
+    # A single hash lookup across BOTH views also catches cross-view duplicates.
+    owner = {}
+    for row in rows.itertuples():
+        for key in (("patient", row.patient_id), ("image", row.frontal_hash), ("image", row.lateral_hash)):
+            if key in owner:
+                parent[root_of(row.uid)] = root_of(owner[key])
+            else:
+                owner[key] = row.uid
+    rows["group_id"] = rows.uid.map(root_of)
     if not (0 < cfg.val_fraction < 1 and 0 < cfg.test_fraction < 1
             and cfg.val_fraction + cfg.test_fraction < 1):
         raise ValueError("Invalid split fractions")
-    splitter = GroupShuffleSplit(n_splits=1, test_size=cfg.test_fraction, random_state=cfg.split_seed)
-    trainval, _ = next(splitter.split(rows, groups=rows.group_id))
-    splitter = GroupShuffleSplit(n_splits=1, test_size=cfg.val_fraction / (1 - cfg.test_fraction),
-                                 random_state=cfg.split_seed + 1)
-    train, val = next(splitter.split(rows.iloc[trainval], groups=rows.iloc[trainval].group_id))
+    first = GroupShuffleSplit(n_splits=1, test_size=cfg.test_fraction, random_state=cfg.split_seed)
+    trainval, _ = next(first.split(rows, groups=rows.group_id))
+    second = GroupShuffleSplit(n_splits=1, test_size=cfg.val_fraction / (1 - cfg.test_fraction),
+                               random_state=cfg.split_seed + 1)
+    train, val = next(second.split(rows.iloc[trainval], groups=rows.iloc[trainval].group_id))
     rows["split"] = "test"
     rows.loc[trainval[train], "split"] = "train"
     rows.loc[trainval[val], "split"] = "val"
-    for column in ("patient_id", "image_hash", "group_id"):
-        assert rows.groupby(column).split.nunique().max() == 1, f"Leakage: {column}"
-    audit.update(split_basis=split_basis, unreadable_uids=unreadable,
+    for column in ("patient_id", "group_id"):
+        if rows.groupby(column).split.nunique().max() != 1:
+            raise ValueError(f"Leakage: {column}")
+    image_groups = pd.concat([rows[["frontal_hash", "split"]].rename(columns={"frontal_hash": "hash"}),
+                              rows[["lateral_hash", "split"]].rename(columns={"lateral_hash": "hash"})])
+    if image_groups.groupby("hash").split.nunique().max() != 1:
+        raise ValueError("Duplicate pixels cross splits")
+    audit.update(retained_dual_studies=len(rows), excluded_studies=len(reports) - len(rows),
+                 missing_image_paths=sorted(set(missing)), unreadable_image_paths=sorted(set(unreadable)),
+                 split_basis=split_basis, study_proxy_reason=cfg.study_proxy_reason,
                  counts=rows.split.value_counts().to_dict(),
-                 duplicate_report_rows=int(rows.report.str.lower().duplicated().sum()))
+                 duplicate_report_rows=int(normalized_reports.duplicated().sum()),
+                 duplicate_image_rows=int(image_groups.hash.duplicated().sum()),
+                 reports_sha256=file_hash(reports_path), projections_sha256=file_hash(projections_path),
+                 patient_mapping_sha256=file_hash(cfg.patient_map_csv) if cfg.patient_map_csv else None,
+                 split_seed=cfg.split_seed, val_fraction=cfg.val_fraction, test_fraction=cfg.test_fraction)
+    content = rows.to_csv(index=False, lineterminator="\n")
+    if cfg.manifest_path.exists() and cfg.manifest_path.read_text(encoding="utf-8") != content:
+        raise FileExistsError("The saved cohort differs. Choose a new output_dir to preserve prior experiments.")
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
-    rows.to_csv(cfg.manifest_path, index=False)
+    cfg.manifest_path.write_text(content, encoding="utf-8")
     save_json(audit, cfg.output_dir / "data_audit.json")
-    print(audit)
+    for split in ("train", "val", "test"):
+        rows.loc[rows.split.eq(split), ["uid", "patient_id", "group_id"]].to_csv(
+            cfg.output_dir / f"{split}_uids.csv", index=False)
+    print({key: audit[key] for key in ("retained_dual_studies", "counts", "split_basis")})
     return rows

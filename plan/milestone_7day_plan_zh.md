@@ -1,14 +1,29 @@
 # 從零準備 Milestone：七天工作計畫與 TA 建議解讀
 
+## 当前实现与要求（2026-11-06）
+
+入口是 [Chest_Xray_Retrieval.ipynb](../Chest_Xray_Retrieval.ipynb)，28 个代码块均有中英说明。下面旧排程作为背景保留；方法与运行状态以本节和 [README](../README.md) 为准。
+
+- 取消分样本量实验。所有新模型仅使用全部 train studies，val/test 不参与训练。
+- 学生为冻结 BiomedCLIP + 一个 identity 初始化的 W；新增独立医学文本 teacher 的语义软目标，与原始配对 InfoNCE 作对照。
+- 比较正位、侧位、等权双图及验证集选出的固定权重双图；固定权重的特征级与分数级融合排名等价，不算两个独立改进。
+- 三种训练输入 B/D/W 共用优化器、seed、1000-step 上限与选择规则；每组重新初始化。默认两项随机 lambda、一项随机 tau_s，加三个 paired 对照，共九组全量训练。
+- 新模型默认用 validation Top-1 teacher report cosine 选 checkpoint；历史模型按 R@5，需分别说明。语义候选共同选择 lambda/tau_s，便于融合消融。
+- 保留 UID Recall/median rank，增加报告完全匹配、语义 cosine、独立 BERTScore 和可用的 CheXbert；未完成临床指标时明确 pending。
+- 先重评已有模型，再诊断、训练、比较；固定所有设置和 checkpoint 后才统一 test，不能据 test 再调参。
+- 历史 random_grid_v2 已运行；新 semantic_fusion_v3 只准备代码，训练由用户执行。历史输出备份保留。
+
+All new models use the entire TRAIN split. The current study compares paired versus semantic targets and fixed view fusion under matched training settings; it no longer requires sample-size experiments. The implementation is prepared, and new inference/training/evaluation remain user-run.
+
 更新日期：2026-11-05。以下按從首次實作到提交 milestone 的七天安排；實際截止日期依 Canvas 為準。本文件不含程式碼，是工作清單與報告寫作提綱。
 
 依你提供的要求：提交 2–3 頁報告，使用指定 CVPR 2022 模板，包含 Title/Authors、Introduction、Problem Statement、Technical Approach、Intermediate/Preliminary Results，透過 Canvas 提交。這裡以你貼出的要求為準。確切截止日期與可投入時數尚未確認，先按七天合計約 15–20 小時安排。
 
 本週優先取得三項成果：**固定資料與評估設定、跑通預訓練 BiomedCLIP 檢索、整理實際數字與案例。**流程穩定後，再跑一次小型線性層訓練。後續完整專題仍參考 [六週入門計畫](project_6week_beginner_plan_zh.md)。
 
-**新增研究計畫：加入側面片後，是否比只用正面片找得更準？**milestone 要把這個問題及公平比較方法寫入 Technical Approach；若尚未實作，就放入下一步計畫。現有程式仍只使用正面片，這份計畫不表示雙視角已經完成。
+**新增研究計畫：加入側面片後，是否比只用正面片找得更準？**milestone 要把這個問題及公平比較方法寫入 Technical Approach；若尚未實作，就放入下一步計畫。程式已支援正面與雙視角，但尚未執行完整比較，不能寫成已取得雙視角結果。
 
-**這份文件的讀法：**下面只補專題特有的詞，調參、預訓練等基礎概念不再解釋。現在的程式已拆成 4 本 Notebook，對應操作見 [README](README.md)；閱讀這份計畫時不需要先背完英文縮寫。
+**這份文件的讀法：**下面只補專題特有的詞，調參、預訓練等基礎概念不再解釋。現在的程式已拆成 4 本 Notebook，對應操作見 [README](../README.md)；閱讀這份計畫時不需要先背完英文縮寫。
 
 先想像一個例子：用一張胸片，在 500 份報告中找回資料原本和它配在一起的那份報告。
 
@@ -83,7 +98,7 @@ TA 原文：
 訓練 W：normalize(W 融合向量) 與報告向量比較
 ```
 
-這是方法說明，尚未加入現有程式。融合本身沒有新增可訓練參數；兩個視角共用同一套圖像權重。可在報告的方法圖使用 [模型總覽](figures/model_overview.png)，並將右半部標為 planned extension，意思是「計畫中的擴充」。
+這是方法說明，尚未加入現有程式。融合本身沒有新增可訓練參數；兩個視角共用同一套圖像權重。可在報告的方法圖使用 [模型總覽](../figures/model_overview.png)，並將右半部標為 planned extension，意思是「計畫中的擴充」。
 
 ## 3. 把 contrastive objective 說明白。
 
@@ -176,7 +191,7 @@ milestone 先以完整 validation 作評估，test 留到最終實驗。每張 v
 
 B、D 各自從 identity 訓練 W，使用相同的初始超參數、seed 與調參預算，分別用 validation R@5 選 checkpoint。比較時固定報告區段、候選數 N、排名規則與指標，另提供同一候選庫的隨機排序參考。原單視角全量資料的 baseline 若保留，要單獨成表，不能和雙視角子集的分數直接混比。
 
-milestone 優先交付可信的單視角 baseline。雙視角尚未實作時，把本節放在 Technical Approach／Next Steps，明寫「將比較側面片是否改善檢索」；有實測數字才移入 Preliminary Results。不能把「資訊更多」直接寫成「已提升準確率」。
+milestone 優先交付可信的單視角 baseline。雙視角尚未完成實測時，把本節放在 Technical Approach／Next Steps，明寫「將比較側面片是否改善檢索」；有實測數字才移入 Preliminary Results。不能把「資訊更多」直接寫成「已提升準確率」。
 
 ## 6. 七天怎樣安排？
 
@@ -218,7 +233,7 @@ milestone 優先交付可信的單視角 baseline。雙視角尚未實作時，�
 
 只用一個 training seed，例如 42。先確認 identity W 重現 frozen baseline，再用少量文本不同的 train pairs 檢查 loss 和排名是否會改變。
 
-完整 train 的初始設定沿用六週計畫：AdamW、learning rate 0.0001、weight decay 0.0001、特徵 batch size 64、temperature 0.07、最多 20 epochs。保存 epoch 0，每個 epoch 用完整 validation R@5 評估；連續 4 epochs 未改善就停止，同分選較早 epoch。
+完整 train 的初始設定沿用六週計畫：AdamW、learning rate 0.0001、weight decay 0.0001、特徵 batch size 64、temperature 0.07、最多 1000 次更新。保存 step 0，每 50 次更新用完整 validation R@5 評估；連續 5 次檢查未改善就停止，同分選較早 step。
 
 記錄訓練 loss、validation R@5、最佳 epoch 與耗時。milestone 一次訓練只能作初步結果。舊計畫提到的三 seeds，是在同一資料切分下改訓練隨機順序、檢查波動；文字區段消融（ablation）是只改 Findings／Impression 的輸入、觀察結果變化。兩者已不屬於目前精簡程式的必做項目，這週先不增加。
 
@@ -233,7 +248,7 @@ Day 5 若 baseline 尚未可信，當天用來修資料與評估。Day 6 開始�
 | Title / Authors | 約 0.1 頁 | 確切題目與所有成員 |
 | Introduction | 約 0.3 頁 | 胸片報告檢索的目的，以及小層適配與加入側面片兩個研究問題 |
 | Problem Statement | 約 0.45 頁 | 實際 IU 版本、正側面與文字處理、group split、共同資料、query/gallery、評估指標 |
-| Technical Approach | 約 0.5 頁 | 固定 encoder、W、平均融合計畫、對比目標、batch 內負例、A/B/C/D 比較；圖中標明待實作部分 |
+| Technical Approach | 約 0.5 頁 | 固定 encoder、W、平均融合計畫、對比目標、batch 內負例、A/B/C/D 比較；圖中區分已實作與尚未實測部分 |
 | Preliminary Results | 約 0.85 頁 | 已完成資料統計、真實 validation 表、1–2 個案例、限制；未實作的雙視角列為下一步 |
 | References | 約 0.3 頁 | 實際使用的論文、權重與工具來源 |
 
@@ -251,7 +266,7 @@ Introduction 不需要長篇醫學背景。Technical Approach 不只列模型名
 
 正式提交時只放實際完成的比較，尚未跑的 W 放入下一步。表註要有 validation query 數、gallery N、原配對定義；W 若已跑，標明 training seed 與 checkpoint 選擇規則。
 
-本表目前對應單視角結果。若之後完成雙視角實驗，另以第 5.1 節的共同資料重做 A/B/C/D，並新增「視角」欄；不能只把雙視角分數接到不同樣本數的舊表下面。
+這張簡化表可用於初步單視角結果；現有統一 Notebook 的正式比較使用第 5.1 節共同資料上的 A/B/C/D 和視角欄，另列语义目标与融合的受控对比，不把不同候選庫的分數混在一起。
 
 案例可分析：原配對未排第一但文字相同、否定詞相反、左右側不同、常見正常報告被反覆檢索。這些是可核對的文字現象，不要求你自行判斷胸片真實病灶。
 
@@ -276,7 +291,7 @@ Introduction 不需要長篇醫學背景。Technical Approach 不只列模型名
 - [ ] 說明 query、gallery、正配對與候選數 N。
 - [ ] Technical Approach 回答 loss、negative sampling、baseline comparison。
 - [ ] 寫入「加入側面片後，是否比只用正面片找得更準」，並交代共同資料與固定候選庫的比較方法。
-- [ ] 雙視角尚未實作時，方法圖、文字與表格均標為計畫，不寫成已完成結果。
+- [ ] 雙視角尚未完成實測時，方法圖、文字與表格均標為計畫，不寫成已完成結果。
 - [ ] 明確區分 frozen baseline 與 IU 上學習的 W；沒有把外部預訓練說成自己訓練。
 - [ ] 至少有已完成工作的實際證據；所有數字都能對應紀錄。
 - [ ] 已完成與計畫中清楚區分；沒有預填或借用別人的結果。

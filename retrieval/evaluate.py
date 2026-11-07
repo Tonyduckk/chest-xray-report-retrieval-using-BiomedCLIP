@@ -79,6 +79,8 @@ def export_cases(cfg, features, result, directory, method):
     for query in selected:
         for rank, candidate in enumerate(result["order"][query, :cfg.top_k], 1):
             records.append({"query_uid": rows.iloc[query].uid, "image_path": rows.iloc[query].image_path,
+                "frontal_path": rows.iloc[query].frontal_path, "lateral_path": rows.iloc[query].lateral_path,
+                "view": features.metadata["view"],
                 "reference_report": rows.iloc[query].report, "rank": rank,
                 "candidate_uid": rows.iloc[candidate].uid, "retrieved_report": rows.iloc[candidate].report,
                 "score": float(result["scores"][query, candidate]), "paired_match": bool(query == candidate)})
@@ -120,7 +122,8 @@ def evaluate(cfg, split="val", *, include_adapter=True, final_test=False):
         methods["adapter"] = rank_scores(score_features(features, adapter), cfg.gallery_seed)
     directory = cfg.run_dir / split
     directory.mkdir(parents=True, exist_ok=True)
-    table = pd.DataFrame([{"method": method, "queries": n, "gallery_size": n, **result["metrics"]}
+    table = pd.DataFrame([{"method": method, "view": cfg.view, "queries": n, "gallery_size": n,
+                          "split": split, **result["metrics"]}
                           for method, result in methods.items()])
     table.to_csv(directory / "comparison.csv", index=False)
     for method, result in methods.items():
@@ -132,7 +135,7 @@ def evaluate(cfg, split="val", *, include_adapter=True, final_test=False):
                "gallery_seed": cfg.gallery_seed, "methods": list(methods),
                "relevance": "original paired study UID; one report per study"}, directory / "evaluation.json")
     print(table.to_string(index=False))
-    return {"features": features, "methods": methods, "table": table, "split": split}
+    return {"features": features, "methods": methods, "table": table, "split": split, "cfg": cfg}
 
 
 # 可独立执行：python -m retrieval.evaluate --split val；最终测试额外传 --final-test。

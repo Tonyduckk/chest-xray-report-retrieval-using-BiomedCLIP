@@ -1,9 +1,12 @@
-"""冻结编码器，预先提取特征；之后微调小层无需反复加载大模型。"""
+"""Cache frontal, lateral and text embeddings once; select the view at load time."""
 
 from dataclasses import dataclass
+import gc
 import hashlib
 import importlib.metadata
 import json
+import re
+import time
 
 import numpy as np
 import pandas as pd
@@ -18,7 +21,7 @@ from .utils import device, file_hash, save_json
 
 @dataclass
 class Features:
-    """Keep manifest rows and aligned image/text arrays with their provenance."""
+    """Aligned rows and (N, 512) arrays, with view-specific checkpoint identity."""
     rows: pd.DataFrame
     images: np.ndarray
     texts: np.ndarray
@@ -79,88 +82,153 @@ def encode_texts(texts, model, tokenizer, cfg):
     return np.concatenate(batches)
 
 
+
+def normalize_rows(array):
+    """Return finite unit vectors; reject zero vectors instead of hiding errors."""
+    norms = np.linalg.norm(array, axis=1, keepdims=True)
+    if not np.isfinite(array).all() or np.any(norms < 1e-12):
+        raise ValueError("Invalid or zero feature vector")
+    return array / norms
+
+
+def _identity(cfg):
+    return {"format": "paired_views_v1", "data_id": file_hash(cfg.manifest_path),
+            "repo": cfg.model_repo, "requested_revision": cfg.model_revision,
+            "context_length": cfg.context_length}
+
+
+def _read_protocol(cfg):
+    metadata = json.loads((cfg.feature_dir / "protocol.json").read_text(encoding="utf-8"))
+    if any(metadata.get(key) != value for key, value in _identity(cfg).items()):
+        raise ValueError("Data/model settings changed; use a new output_dir")
+    return metadata
+
+
 def extract_features(cfg, splits=("train", "val"), *, final_test=False):
-    """
-    Extract and cache frozen image/report embeddings for selected splits.
+    """Cache both views and reports using one pinned model revision.
 
     Args:
-    - cfg: Config pointing to an existing manifest and the model settings.
-    - splits: Nonempty sequence of split names: "train", "val", or "test".
-    - final_test: Set True only after model selection to allow test extraction.
+    - cfg: Configuration with an existing common manifest.
+    - splits: Train/val first; test only after experiment selection.
+    - final_test: Explicit permission to extract final test features.
 
     Returns:
-    - None. Writes one feature NPZ and an information JSON per extracted
-      split to cfg.feature_dir; matching cached features are reused.
+    - None. Saves NPZ arrays, protocol, truncation rates and extraction times.
 
-    Raises:
-    - ValueError: If split names or batch size are invalid, or test extraction
-      is requested without final_test=True.
+    Notes:
+    - Test reuses the exact encoder revision established by train/val.
+    - Matching caches are reused without loading the large model.
     """
-    if not set(splits).issubset({"train", "val", "test"}) or not splits:
-        raise ValueError("Choose train, val or test")
+    if not splits or not set(splits).issubset({"train", "val", "test"}):
+        raise ValueError("Invalid splits")
     if "test" in splits and not final_test:
-        raise ValueError("Finish validation model selection before setting final_test=True")
+        raise ValueError("Freeze experiment settings before extracting test")
     if cfg.extract_batch_size < 1:
         raise ValueError("extract_batch_size must be positive")
     rows = pd.read_csv(cfg.manifest_path, dtype=str, keep_default_na=False)
-    model, preprocess, tokenizer, revision, _ = load_encoder(cfg)
-    metadata = {"data_id": file_hash(cfg.manifest_path), "repo": cfg.model_repo,
-                "requested_revision": cfg.model_revision, "resolved_revision": revision,
-                "context_length": cfg.context_length, "preprocess": repr(preprocess),
-                "versions": {name: importlib.metadata.version(name) for name in
-                             ("torch", "torchvision", "open_clip_torch", "transformers", "timm")}}
-    signature = hashlib.sha256(json.dumps(metadata, sort_keys=True).encode()).hexdigest()
     cfg.feature_dir.mkdir(parents=True, exist_ok=True)
+    protocol_path = cfg.feature_dir / "protocol.json"
+    metadata = _read_protocol(cfg) if protocol_path.exists() else None
+    pending = []
     for split in splits:
-        subset = rows.loc[rows.split.eq(split)].reset_index(drop=True)
-        path = cfg.feature_dir / f"{split}.npz"
-        if path.exists():
-            with np.load(path, allow_pickle=False) as cached:
-                if str(cached["signature"].item()) == signature:
-                    print(f"Using cached {split} features")
-                    continue
-        images = encode_images(subset.image_path.tolist(), model, preprocess, cfg.extract_batch_size)
-        texts = encode_texts(subset.report.tolist(), model, tokenizer, cfg)
-        np.savez_compressed(path, uids=subset.uid.to_numpy(dtype=str), images=images, texts=texts,
-                            signature=signature, metadata=json.dumps(metadata))
-        lengths = [len(tokenizer.tokenizer.encode(text, truncation=False)) for text in subset.report]
-        save_json({**metadata, "signature": signature, "studies": len(subset),
-                   "truncated_fraction": float(np.mean(np.array(lengths) > cfg.context_length))},
-                  cfg.feature_dir / f"{split}_info.json")
+        if (cfg.feature_dir / f"{split}.npz").exists():
+            load_features(cfg, split)  # rejects stale or corrupt cached arrays
+            print(f"Using cached {split} features")
+        else:
+            pending.append(split)
+    if not pending:
+        return
+    model, preprocess, tokenizer, revision, _ = load_encoder(
+        cfg, revision=metadata["resolved_revision"] if metadata else None)
+    versions = {name: importlib.metadata.version(name) for name in
+                ("torch", "torchvision", "open_clip_torch", "transformers", "timm")}
+    # Transform repr includes a Python function address that changes on kernel
+    # restart. Compare its stable text, but retain old serialized protocols so
+    # existing train/val features and checkpoints keep their original identity.
+    stable_repr = lambda value: re.sub(r" at 0x[0-9a-fA-F]+", "", value)
+    current = {**_identity(cfg), "resolved_revision": revision,
+               "preprocess": stable_repr(repr(preprocess)), "versions": versions}
+    if metadata is not None:
+        comparable = {**metadata, "preprocess": stable_repr(metadata["preprocess"])}
+        if current != comparable:
+            raise ValueError("Feature extraction environment changed; use the recorded versions or a new output_dir")
+    else:
+        metadata = current
+    save_json(metadata, protocol_path)
+    signature = hashlib.sha256(json.dumps(metadata, sort_keys=True).encode()).hexdigest()
+    try:
+        for split in pending:
+            subset = rows.loc[rows.split.eq(split)].reset_index(drop=True)
+            if subset.empty:
+                raise ValueError(f"Empty {split} split")
+            start = time.perf_counter()
+            frontal = encode_images(subset.frontal_path.tolist(), model, preprocess, cfg.extract_batch_size)
+            frontal_seconds = time.perf_counter() - start
+            start = time.perf_counter()
+            lateral = encode_images(subset.lateral_path.tolist(), model, preprocess, cfg.extract_batch_size)
+            lateral_seconds = time.perf_counter() - start
+            start = time.perf_counter()
+            texts = encode_texts(subset.report.tolist(), model, tokenizer, cfg)
+            text_seconds = time.perf_counter() - start
+            for array in (frontal, lateral, texts):
+                if array.shape != (len(subset), 512) or not np.isfinite(array).all():
+                    raise ValueError("Unexpected feature shape or nonfinite values")
+            lengths = [len(tokenizer.tokenizer.encode(text, truncation=False)) for text in subset.report]
+            # Write a complete temporary file before replacing the final cache.
+            target = cfg.feature_dir / f"{split}.npz"
+            temporary = cfg.feature_dir / f"{split}.pending.npz"
+            np.savez_compressed(temporary, uids=subset.uid.to_numpy(dtype=str), frontal=frontal,
+                                lateral=lateral, texts=texts, signature=signature,
+                                metadata=json.dumps(metadata))
+            temporary.replace(target)
+            save_json({"studies": len(subset), "signature": signature,
+                       "truncated_fraction": float(np.mean(np.asarray(lengths) > cfg.context_length)),
+                       "frontal_seconds": frontal_seconds, "lateral_seconds": lateral_seconds,
+                       "text_seconds": text_seconds}, cfg.feature_dir / f"{split}_info.json")
+    finally:
+        del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
 
-# 校验轻量缓存身份与 UID 顺序；不会加载编码器，也不会计算 test 指标。
 def load_features(cfg, split):
-    """
-    Load cached embeddings and verify their alignment with the manifest.
+    """Load shared cached arrays as frontal or fused query vectors.
 
     Args:
-    - cfg: Config specifying the manifest, feature directory, and model.
-    - split: Name of an already extracted split: "train", "val", or "test".
+    - cfg: Configuration with view='frontal', 'lateral' or 'dual'; fusion_alpha
+      is the frontal contribution for dual views.
+    - split: Train, val or test cache to read.
 
     Returns:
-    - A Features object containing manifest rows, image and text arrays of
-      shape (N, 512), a shared feature signature, and extraction metadata.
-
-    Raises:
-    - ValueError: If configuration, UID order, shape, or normalization checks
-      fail. Re-extract features after changing data or model settings.
+    - Features whose images are frontal, lateral, or the normalized weighted mix.
+      Both inputs were individually normalized before fusion. Texts and row
+      order are identical for all methods; signatures distinguish the views.
     """
+    if split not in ("train", "val", "test") or cfg.view not in ("frontal", "lateral", "dual"):
+        raise ValueError("Invalid split or view")
+    if not np.isfinite(cfg.fusion_alpha) or not 0 <= cfg.fusion_alpha <= 1:
+        raise ValueError("fusion_alpha must be a finite frontal weight in [0, 1]")
+    protocol = _read_protocol(cfg)
+    expected = hashlib.sha256(json.dumps(protocol, sort_keys=True).encode()).hexdigest()
     rows = pd.read_csv(cfg.manifest_path, dtype=str, keep_default_na=False)
     rows = rows.loc[rows.split.eq(split)].reset_index(drop=True)
     with np.load(cfg.feature_dir / f"{split}.npz", allow_pickle=False) as cached:
-        metadata = json.loads(str(cached["metadata"].item()))
-        if (metadata["data_id"] != file_hash(cfg.manifest_path) or metadata["repo"] != cfg.model_repo
-                or metadata["requested_revision"] != cfg.model_revision
-                or metadata["context_length"] != cfg.context_length):
-            raise ValueError("Data/model configuration changed; rerun feature extraction")
+        if str(cached["signature"].item()) != expected or json.loads(str(cached["metadata"].item())) != protocol:
+            raise ValueError("Cached features differ from the pinned protocol")
         if cached["uids"].tolist() != rows.uid.tolist():
-            raise ValueError("Feature row order differs from manifest")
-        images, texts = cached["images"].copy(), cached["texts"].copy()
-        signature = str(cached["signature"].item())
-    for array in (images, texts):
+            raise ValueError("Cached UID order differs from the manifest")
+        frontal, lateral, texts = (cached[key].copy() for key in ("frontal", "lateral", "texts"))
+    for array in (frontal, lateral, texts):
         if array.shape != (len(rows), 512) or not np.isfinite(array).all():
-            raise ValueError("Invalid features")
+            raise ValueError("Invalid cached feature array")
         if not np.allclose(np.linalg.norm(array, axis=1), 1, atol=1e-4):
-            raise ValueError("Features must be L2 normalized")
-    return Features(rows, images, texts, signature, metadata)
+            raise ValueError("Cached vectors are not unit length")
+    images = (frontal if cfg.view == "frontal" else lateral if cfg.view == "lateral" else
+              normalize_rows(cfg.fusion_alpha * frontal + (1 - cfg.fusion_alpha) * lateral))
+    # Preserve historical identities exactly for frontal and equal-mean runs.
+    fusion_id = ("mean_fusion_v1" if cfg.view != "dual" or cfg.fusion_alpha == 0.5 else
+                 f"weighted_fusion_v1:{cfg.fusion_alpha:.17g}")
+    signature = hashlib.sha256(f"{expected}:{cfg.view}:{fusion_id}".encode()).hexdigest()
+    return Features(rows, images, texts, signature, {**protocol, "view": cfg.view,
+                                                    "shared_signature": expected})

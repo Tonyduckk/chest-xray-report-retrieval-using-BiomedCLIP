@@ -3,13 +3,13 @@
 import numpy as np
 import torch
 
-from .features import encode_images, load_features
+from .features import encode_images, load_features, normalize_rows
 from .models.biomedclip import load_adapter, load_encoder
 from .utils import device
 
 
 @torch.no_grad()
-def retrieve(cfg, image_path, *, use_adapter=True):
+def retrieve(cfg, image_path, *, lateral_path=None, use_adapter=True):
     """
     Retrieve existing reports for a new chest image using the train gallery.
 
@@ -20,6 +20,7 @@ def retrieve(cfg, image_path, *, use_adapter=True):
       is required for the query.
     - use_adapter: Whether to apply the saved image adapter. False uses
       the frozen BiomedCLIP baseline.
+    - lateral_path: Same-study lateral image, required exactly when view='dual'.
 
     Returns:
     - A pandas DataFrame with rank, uid, report, and cosine_similarity columns,
@@ -29,10 +30,15 @@ def retrieve(cfg, image_path, *, use_adapter=True):
     - Saves the table as new_image_retrieval.csv under cfg.run_dir.
     - Returns historical report text; it does not generate a new report.
     """
+    if cfg.view not in ("frontal", "lateral", "dual") or ((cfg.view == "dual") != (lateral_path is not None)):
+        raise ValueError("Dual-view inference requires a same-study lateral image; frontal inference uses one image")
     gallery = load_features(cfg, "train")
     adapter = load_adapter(cfg, gallery.signature) if use_adapter else None
     model, preprocess, _, _, _ = load_encoder(cfg, revision=gallery.metadata["resolved_revision"])
-    image = encode_images([image_path], model, preprocess, batch_size=1)
+    paths = [image_path] if lateral_path is None else [image_path, lateral_path]
+    vectors = encode_images(paths, model, preprocess, batch_size=1)
+    image = (vectors if cfg.view in ("frontal", "lateral") else
+             normalize_rows(cfg.fusion_alpha * vectors[:1] + (1 - cfg.fusion_alpha) * vectors[1:2]))
     if adapter is not None:
         image = adapter(torch.from_numpy(image).to(device())).cpu().numpy()
     scores = gallery.texts @ image[0]

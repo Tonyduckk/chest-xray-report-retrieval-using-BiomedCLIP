@@ -1,12 +1,27 @@
 # 胸腔 X 光報告檢索：6 週入門實作計畫
 
+## 当前实现与要求（2026-11-06）
+
+入口是 [Chest_Xray_Retrieval.ipynb](../Chest_Xray_Retrieval.ipynb)，28 个代码块均有中英说明。下面旧排程作为背景保留；方法与运行状态以本节和 [README](../README.md) 为准。
+
+- 取消分样本量实验。所有新模型仅使用全部 train studies，val/test 不参与训练。
+- 学生为冻结 BiomedCLIP + 一个 identity 初始化的 W；新增独立医学文本 teacher 的语义软目标，与原始配对 InfoNCE 作对照。
+- 比较正位、侧位、等权双图及验证集选出的固定权重双图；固定权重的特征级与分数级融合排名等价，不算两个独立改进。
+- 三种训练输入 B/D/W 共用优化器、seed、1000-step 上限与选择规则；每组重新初始化。默认两项随机 lambda、一项随机 tau_s，加三个 paired 对照，共九组全量训练。
+- 新模型默认用 validation Top-1 teacher report cosine 选 checkpoint；历史模型按 R@5，需分别说明。语义候选共同选择 lambda/tau_s，便于融合消融。
+- 保留 UID Recall/median rank，增加报告完全匹配、语义 cosine、独立 BERTScore 和可用的 CheXbert；未完成临床指标时明确 pending。
+- 先重评已有模型，再诊断、训练、比较；固定所有设置和 checkpoint 后才统一 test，不能据 test 再调参。
+- 历史 random_grid_v2 已运行；新 semantic_fusion_v3 只准备代码，训练由用户执行。历史输出备份保留。
+
+All new models use the entire TRAIN split. The current study compares paired versus semantic targets and fixed view fusion under matched training settings; it no longer requires sample-size experiments. The implementation is prepared, and new inference/training/evaluation remain user-run.
+
 更新日期：2026-11-05。適用情況：有基礎 ML 知識、正在學 CV 深度學習、用過但尚未熟悉 PyTorch；使用桌面版 RTX 5060 或 Colab。本文件不含程式碼。
 
-這是依照你要求重新設計的簡化方案。現在已有按 assignment 結構整理的 Notebook 與模組，執行順序見 [README](README.md)。本文件解釋研究思路；調參、預訓練等基礎概念不再展開，專題特有的名詞會在下方與對應步驟說明。
+這是依照你要求重新設計的簡化方案。現在已有按 assignment 結構整理的 Notebook 與模組，執行順序見 [README](../README.md)。本文件解釋研究思路；調參、預訓練等基礎概念不再展開，專題特有的名詞會在下方與對應步驟說明。
 
 本版固定使用一組 BiomedCLIP 預訓練模型，先完成影像到報告的檢索，再只訓練影像端的一個小型線性層。現在的研究計畫加入「正面片與正面加側面片」的比較，檢查額外視角是否有幫助；仍使用同一種模型與同一種小層。較早計畫中的文字區段比較、多 seeds、相同文字也算對的 R@5 都已移出必做範圍。
 
-**實作狀態：現有程式只支援單張正面片。本文的雙視角部分是待實作、待驗證的計畫，尚無比較結果。**本次更新的是計畫文件。
+**實作狀態：單視角與雙視角已整合進同一 Notebook；程式尚未執行，沒有 A–D 比較結果。**
 
 排程先假設每週約 8–12 小時，總計約 48–72 小時。這是安排工作的估計，實際速度取決於環境、資料下載及你的學習進度。照順序做，每次只處理當前步驟即可。
 
@@ -18,7 +33,7 @@
 | Query／查詢、gallery／候選庫 | query 是這次輸入的胸片；gallery 是這次允許搜尋的全部報告。兩者數量都要記錄。 |
 | Patient、study、image | patient 是病人；study 是一次檢查，可能包含正面與側面等多張 image。同一病人也可能在不同日期做不同 study，不能把這三種單位混用。 |
 | UID、metadata | UID 是資料的識別碼；metadata 是記錄「哪張圖屬於哪次檢查、哪份報告、哪個視角」的對照資料。UID 本身不一定是病人編號。 |
-| Frontal／正面、lateral／側面 | 指拍攝視角。現有程式只用正面片，新實驗計畫加入同一次檢查的側面片；`projection` 在視角表中指拍攝方向，在模型章節則可能指向量轉換層。 |
+| Frontal／正面、lateral／側面 | 指拍攝視角。A/B 只用正面片，C/D 同時使用同一次檢查的側面片；`projection` 在視角表中指拍攝方向，在模型章節則可能指向量轉換層。 |
 | Findings、Impression | Findings 是影像所見的描述；Impression 是醫師整理的重點或判斷。本題把這兩段文字合起來當候選報告。 |
 | Reference report／原配對報告 | 資料中原本與這次檢查配在一起的報告。排名測試以它為答案，但其他報告也可能描述相似內容。 |
 | Patient-level／group split | 先把同一病人的資料綁成一組，再分配到 train、validation 或 test；不讓同一人的不同圖像分散到不同集合。只有 study UID 時，需另外說明病人隔離的依據。 |
@@ -101,7 +116,7 @@ g = normalize((f + l) / 2)
 
 `normalize` 在這裡就是把向量縮放成長度 1；`g` 是合併後的查詢向量。這稱為 **feature fusion／特徵融合**，白話就是把兩個視角的數字摘要合成一份。兩張圖共同對應一份報告，仍是一個訓練樣本，不是兩個獨立正例。
 
-圖像 encoder 仍固定，不增加可訓練的融合層。兩種適配版本的 W 都是 `512 x 512`，所以可訓練參數量相同。現有的 [模型總覽圖](figures/model_overview.png) 左邊是目前程式，右邊是這項計畫。
+圖像 encoder 仍固定，不增加可訓練的融合層。兩種適配版本的 W 都是 `512 x 512`，所以可訓練參數量相同。現有的 [模型總覽圖](../figures/model_overview.png) 左邊是目前程式，右邊是這項計畫。
 
 ## 3. 只讀與這次決策直接相關的文獻。
 
@@ -261,9 +276,9 @@ loss 先只做 image-to-text 方向：一個 batch 有 B 組配對，產生 B x 
 | weight decay | 0.0001 |
 | 特徵 batch size | 64 |
 | temperature | 固定 0.07 |
-| epoch 上限 | 20 |
-| 停止條件 | validation R@5 連續 4 個 epoch 未改善 |
-| 選模型 | 包含 epoch 0，以 validation R@5 選擇 |
+| 更新步數上限 | 1000，每 50 steps 檢查 validation |
+| 停止條件 | validation R@5 連續 5 次檢查未改善 |
+| 選模型 | 包含 step 0，以 validation R@5 選擇 |
 | 第一個 training seed | 42 |
 
 先在約 32 組文本各異的 train pairs 上做小樣本診斷，觀察 loss 是否下降、配對排名是否改善。固定特徵可能無法區分所有樣本，不要求硬達到 100%。接著才對完整 train 訓練，保存 train loss、validation R@5、最佳 epoch 與耗時。
@@ -312,7 +327,7 @@ B 與 D 各自從 identity 初始化一個 W，不能把已在正面片訓練好
 
 ## 10. 用案例、CheXbert 與熱圖解釋結果。
 
-先隨機抽 10–20 個 test queries。每例保留正面片、側面片、參考報告、各方法 top-1，以及原配對 rank；雙視角尚未實作時先整理單視角案例。想展示改善與退步案例，可以另挑各 3 例，清楚標明是刻意選出的分析案例。
+先隨機抽 10–20 個 test queries。每例保留正面片、側面片、參考報告、各方法 top-1，以及原配對 rank；雙視角尚未完成實測時先整理單視角案例。想展示改善與退步案例，可以另挑各 3 例，清楚標明是刻意選出的分析案例。
 
 觀察文字中容易確認的差異：否定與肯定、左與右、病徵位置、程度、常見正常報告、不同 UID 的相同全文，以及報告包含側位片或病史資訊。你可以核對報告文字，不需要自己判讀影像中的真實病灶。
 
@@ -326,7 +341,7 @@ B 與 D 各自從 identity 初始化一個 W，不能把已在正面片訓練好
 
 **Grad-CAM／熱圖／grounding：**熱圖用顏色顯示圖像哪些區域與目前分數較有關；Grad-CAM 是利用梯度產生這類圖的一種方法。本題針對「胸片與檢索報告的相似度」畫圖。grounding 是希望模型依據的區域能對應到報告描述的位置或病灶。圖看起來集中在肺部，是檢查線索；沒有病灶位置標註，仍不能證明正確定位。BiomedCLIP 使用 ViT，應使用本專題已提供的對應實作。
 
-目前熱圖程式只對單張正面片產生解釋。雙視角熱圖若之後擴充，應讓梯度經過平均融合，針對同一份檢索報告分別顯示正面與側面的熱圖；不可把單視角熱圖直接標成雙視角模型的解釋。
+目前熱圖程式已支援雙視角：梯度經過平均融合及適用的 W，針對同一份檢索報告分別顯示正面與側面的熱圖；尚待實際執行驗證。
 
 依你目前要求完成 proposal 的範圍，最終專題保留 CheXbert 與 Grad-CAM；milestone 可以先把尚未完成的部分寫成 planned evaluation，也就是「接下來預計做的評估」。
 

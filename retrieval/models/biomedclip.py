@@ -10,6 +10,7 @@ from huggingface_hub import snapshot_download
 from torch import nn
 
 from ..utils import device
+from ..protocol import training_spec
 
 
 # 使用官方模型卡的本地配置加载方式；只在调用时下载，不在 import 时下载。
@@ -96,6 +97,38 @@ def contrastive_loss(image_vectors, text_vectors, temperature):
     return F.cross_entropy(logits, torch.arange(len(logits), device=logits.device))
 
 
+def semantic_contrastive_loss(image_vectors, text_vectors, teacher_vectors,
+                              temperature, semantic_temperature, semantic_weight):
+    """Mix paired InfoNCE with detached, independent report-similarity targets.
+
+    Args:
+    - image_vectors: Adapted unit image vectors, shape (B, 512), B >= 2.
+    - text_vectors: Frozen student report vectors in matching training UID order.
+    - teacher_vectors: Frozen independent report vectors for the SAME batch.
+      No validation/test reports or Top-1 argmax selections enter this loss.
+    - temperature: Student image-to-report softmax temperature, positive.
+    - semantic_temperature: Report-to-report target temperature, positive.
+    - semantic_weight: Mixture lambda in [0, 1]. Zero is exactly paired CE.
+
+    Returns:
+    - (total_loss, paired_loss, semantic_loss). Gradients flow through student
+      image scores only. Both losses are differentiable with respect to W.
+    """
+    if not 0 <= semantic_weight <= 1 or semantic_temperature <= 0:
+        raise ValueError("Invalid semantic loss settings")
+    paired = contrastive_loss(image_vectors, text_vectors, temperature)
+    if semantic_weight == 0:
+        return paired, paired, paired.new_zeros(())
+    if teacher_vectors is None or len(teacher_vectors) != len(image_vectors):
+        raise ValueError("Semantic targets require aligned training report embeddings")
+    with torch.no_grad():
+        teacher = F.normalize(teacher_vectors.detach().float(), dim=-1)
+        targets = torch.softmax(teacher @ teacher.T / semantic_temperature, dim=-1)
+    log_probabilities = F.log_softmax(image_vectors @ text_vectors.T / temperature, dim=-1)
+    semantic = -(targets * log_probabilities).sum(dim=-1).mean()
+    return (1 - semantic_weight) * paired + semantic_weight * semantic, paired, semantic
+
+
 # checkpoint 必须与当前特征/数据一致，避免不小心对错误 split 评估。
 def load_adapter(cfg, signature):
     """
@@ -115,6 +148,8 @@ def load_adapter(cfg, signature):
     record = torch.load(cfg.run_dir / "best.pt", map_location="cpu", weights_only=True)
     if record["feature_signature"] != signature:
         raise ValueError("Checkpoint uses different data/model features; retrain with a new run_name")
+    if record.get("training_spec") != training_spec(cfg, signature):
+        raise ValueError("Checkpoint view, training subset or settings differ; use its original configuration")
     adapter = ImageAdapter(record["dimension"])
     adapter.load_state_dict(record["state_dict"])
     return adapter.requires_grad_(False).eval().to(device())
