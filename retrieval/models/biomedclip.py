@@ -14,7 +14,7 @@ from ..protocol import training_spec
 
 
 # 使用官方模型卡的本地配置加载方式；只在调用时下载，不在 import 时下载。
-def load_encoder(cfg, *, revision=None):
+def load_encoder(cfg, *, revision=None, target_device=None):
     """
     Load the paired BiomedCLIP encoders with all parameters frozen.
 
@@ -39,7 +39,7 @@ def load_encoder(cfg, *, revision=None):
     model, _, preprocess = open_clip.create_model_and_transforms(name,
         pretrained=str(snapshot / "open_clip_pytorch_model.bin"),
         **{f"image_{key}": value for key, value in specification.get("preprocess_cfg", {}).items()})
-    model.requires_grad_(False).eval().to(device())
+    model.requires_grad_(False).eval().to(target_device if target_device is not None else device())
     tokenizer = open_clip.get_tokenizer(name)
     return model, preprocess, tokenizer, snapshot.name, specification
 
@@ -130,7 +130,7 @@ def semantic_contrastive_loss(image_vectors, text_vectors, teacher_vectors,
 
 
 # checkpoint 必须与当前特征/数据一致，避免不小心对错误 split 评估。
-def load_adapter(cfg, signature):
+def load_adapter(cfg, signature, *, target_device=None):
     """
     Restore the best adapter checkpoint for the current feature set.
 
@@ -152,4 +152,4 @@ def load_adapter(cfg, signature):
         raise ValueError("Checkpoint view, training subset or settings differ; use its original configuration")
     adapter = ImageAdapter(record["dimension"])
     adapter.load_state_dict(record["state_dict"])
-    return adapter.requires_grad_(False).eval().to(device())
+    return adapter.requires_grad_(False).eval().to(target_device if target_device is not None else device())

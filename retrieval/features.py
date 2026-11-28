@@ -51,7 +51,7 @@ def encode_images(paths, model, preprocess, batch_size):
         for path in paths[start:start + batch_size]:
             with Image.open(path) as image:
                 tensors.append(preprocess(image.convert("RGB")))
-        output = model.encode_image(torch.stack(tensors).to(device()))
+        output = model.encode_image(torch.stack(tensors).to(next(model.parameters()).device))
         batches.append(F.normalize(output.float(), dim=-1).cpu().numpy())
     return np.concatenate(batches)
 
@@ -77,7 +77,7 @@ def encode_texts(texts, model, tokenizer, cfg):
     batches = []
     for start in tqdm(range(0, len(texts), cfg.extract_batch_size), desc="Text features"):
         tokens = tokenizer(texts[start:start + cfg.extract_batch_size], context_length=cfg.context_length)
-        output = model.encode_text(tokens.to(device()))
+        output = model.encode_text(tokens.to(next(model.parameters()).device))
         batches.append(F.normalize(output.float(), dim=-1).cpu().numpy())
     return np.concatenate(batches)
 

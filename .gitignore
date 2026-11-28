@@ -1,8 +1,16 @@
 dataset/
 /models/
 /outputs/
-/external/
+/external/*
+!/external/RadGraph_metrics/
+/external/RadGraph_metrics/*
+!/external/RadGraph_metrics/rewards.py
+!/external/RadGraph_metrics/LICENSE
+!/external/RadGraph_metrics/README.md
 /legacy_notebooks/
+/history/
+/tests/tmp*/
+/tests/raddino_v19_cpu_*/
 __pycache__/
 *.py[cod]
 .ipynb_checkpoints/

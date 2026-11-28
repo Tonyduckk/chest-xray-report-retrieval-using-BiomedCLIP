@@ -27,27 +27,26 @@ class Config:
     context_length: int = 256
     extract_batch_size: int = 4  # 编码器显存不足时先减到 2 或 1。
 
-    # FINE-TUNING：只训练图像端 512→512 线性层，BiomedCLIP 两个编码器均冻结。
-    # 调这些参数时更换 run_name；只用 validation R@5 选择，不看 test。
-    run_name: str = "abcd_v1"
-    view: str = "frontal"  # frontal: A/B; dual: C/D，共用双视角齐全的 studies。
-    train_samples: int | None = None  # None = 全部 train studies；不是每类 n-shot。
-    sample_budgets: tuple[int, ...] = ()  # Current workflow uses ALL train studies only.
+    # 当前版本：14 V3 D_semantic。两个 BiomedCLIP 编码器冻结，仅训练 W。
+    # 以下值与保存的第 200 步 checkpoint 精确一致；重训请使用新的 run_name。
+    run_name: str = "semantic_fusion_v3/D_semantic_01_00"
+    view: str = "dual"
+    train_samples: int | None = None  # 保留用于 checkpoint 身份校验；只支持全量 TRAIN。
     subset_seed: int = 42
     seed: int = 42
     learning_rate: float = 1e-4
     weight_decay: float = 1e-4
     train_batch_size: int = 64
-    max_steps: int = 1000  # 各样本量使用相同更新步数上限，不继承上个实验的 W。
+    max_steps: int = 1000
     eval_every: int = 50
     patience: int = 5  # 连续多少次 validation 检查未改善后停止。
     temperature: float = 0.07
 
-    # v3: same frozen student, independent report teacher, and full-data ablations.
-    fusion_alpha: float = 0.5  # frontal weight; dual features are normalized AFTER mixing.
-    semantic_weight: float = 0.0  # 0 exactly preserves the original paired InfoNCE.
-    semantic_temperature: float = 0.1
-    selection_metric: str = "R@5"  # v3 explicitly uses report_cosine_top1 for ALL new runs.
+    # D 使用正侧位等权平均；独立报告教师只用于语义训练目标及验证选模。
+    fusion_alpha: float = 0.5
+    semantic_weight: float = 0.3011662863159199
+    semantic_temperature: float = 0.06128100156217449
+    selection_metric: str = "report_cosine_top1"
     semantic_cache_name: str = "spubmedbert_v1"
     semantic_model_repo: str = "pritamdeka/S-PubMedBert-MS-MARCO"
     semantic_model_revision: str = "main"  # Resolved commit is pinned at first extraction.
@@ -57,17 +56,6 @@ class Config:
     bertscore_model_revision: str = "main"
     bertscore_num_layers: int = 10
     bertscore_batch_size: int = 4
-
-    # Random search tunes the existing W on all train studies, using val only.
-    search_name: str = "random_search_v1"
-    search_mode: str = "joint"  # joint: old draws; cartesian: explicit Notebook candidate arrays.
-    search_values: dict | None = None  # Parameter arrays for cartesian mode, recorded in the plan.
-    search_trials: int = 12  # Includes the original setting as trial 0.
-    search_seed: int = 2026
-    search_learning_rate: tuple[float, float] = (1e-6, 3e-4)
-    search_weight_decay: tuple[float, float] = (1e-6, 1e-2)
-    search_temperature: tuple[float, float] = (0.02, 0.12)
-    search_batch_sizes: tuple[int, ...] = (32, 64, 128, 256)
 
     # 只影响评估/展示，不参与优化。
     gallery_seed: int = 2026
@@ -91,10 +79,6 @@ class Config:
     @property
     def run_dir(self):
         return self.output_dir / "runs" / self.run_name
-
-    @property
-    def search_dir(self):
-        return self.run_dir / self.search_name
 
     @property
     def semantic_dir(self):

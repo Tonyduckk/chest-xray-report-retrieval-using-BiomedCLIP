@@ -1,4 +1,4 @@
-# Target: Python 3.11, Windows x64, NVIDIA RTX 5060.
+# Target: Python 3.11, Windows x64. Versions retained for the saved V3 model.
 # Install from project/: python -m pip install -r requirements.txt
 # All project/Notebook dependencies below use exact versions.
 # Standard-library modules (pathlib, json, etc.) come with Python.

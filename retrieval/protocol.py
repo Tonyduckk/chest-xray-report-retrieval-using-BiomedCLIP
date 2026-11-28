@@ -1,4 +1,4 @@
-"""Shared experiment identities and nested train-only sampling."""
+"""Exact checkpoint identities and reproducible full-TRAIN ordering."""
 
 import hashlib
 import json
@@ -8,21 +8,20 @@ import pandas as pd
 
 
 def training_indices(cfg, rows):
-    """Select a nested prefix of the same shuffled train UID order.
+    """Use every training study in the original reproducible shuffled order.
 
     Args:
-    - cfg: Subset seed and train_samples (None means all training studies).
+    - cfg: Subset seed; train_samples must be None (all training studies).
     - rows: Manifest rows for train only, in saved order.
 
     Returns:
-    - NumPy indices. B and D receive identical UIDs for the same budget.
+    - NumPy indices containing every TRAIN row exactly once.
     """
     if rows.empty or not rows.split.eq("train").all():
         raise ValueError("Training subsets must contain only train rows")
-    n = len(rows) if cfg.train_samples is None else cfg.train_samples
-    if not isinstance(n, int) or not 2 <= n <= len(rows):
-        raise ValueError("Use at least two paired studies, and no more than the train set")
-    return np.random.default_rng(cfg.subset_seed).permutation(len(rows))[:n]
+    if cfg.train_samples is not None or len(rows) < 2:
+        raise ValueError("This workflow trains on all TRAIN studies; use train_samples=None")
+    return np.random.default_rng(cfg.subset_seed).permutation(len(rows))
 
 
 def training_spec(cfg, feature_signature):

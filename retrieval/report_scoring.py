@@ -14,7 +14,7 @@ from .semantic import _digest
 from .utils import device, save_json
 
 
-def evaluate_bertscore(cfg, bundle):
+def evaluate_bertscore(cfg, bundle, *, output_dir=None):
     """Score reference/Top-1 text pairs with a separate frozen RoBERTa model.
 
     Args:
@@ -79,7 +79,7 @@ def evaluate_bertscore(cfg, bundle):
             gc.collect()
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
-    directory = cfg.run_dir / bundle["split"]
+    directory = Path(output_dir) if output_dir is not None else cfg.run_dir / bundle["split"]
     directory.mkdir(parents=True, exist_ok=True)
     records = []
     for name, frame in bundle["report_queries"].items():
