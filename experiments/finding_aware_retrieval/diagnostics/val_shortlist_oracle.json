@@ -1,0 +1,580 @@
+{
+  "split": "VAL only",
+  "query_count": 507,
+  "reference_positive_events": 230,
+  "reference_explicit_negative_events": 1746,
+  "reference_positive_queries": 158,
+  "gallery_mask": "same study group and same normalized report excluded",
+  "role": "hindsight oracle, diagnostic only; may use reference labels",
+  "availability": [
+    {
+      "k": 1,
+      "positive_event_coverage_across_reports": 0.33043478260869563,
+      "max_single_report_positive_preservation": 0.33043478260869563,
+      "positive_queries_with_any_match": 0.379746835443038,
+      "positive_queries_with_full_match": 0.2088607594936709,
+      "positive_queries_that_could_preserve_more": 0
+    },
+    {
+      "k": 5,
+      "positive_event_coverage_across_reports": 0.5130434782608696,
+      "max_single_report_positive_preservation": 0.4782608695652174,
+      "positive_queries_with_any_match": 0.5,
+      "positive_queries_with_full_match": 0.37341772151898733,
+      "positive_queries_that_could_preserve_more": 31
+    },
+    {
+      "k": 10,
+      "positive_event_coverage_across_reports": 0.6,
+      "max_single_report_positive_preservation": 0.5565217391304348,
+      "positive_queries_with_any_match": 0.5949367088607594,
+      "positive_queries_with_full_match": 0.45569620253164556,
+      "positive_queries_that_could_preserve_more": 48
+    },
+    {
+      "k": 20,
+      "positive_event_coverage_across_reports": 0.7391304347826086,
+      "max_single_report_positive_preservation": 0.6826086956521739,
+      "positive_queries_with_any_match": 0.7531645569620253,
+      "positive_queries_with_full_match": 0.5949367088607594,
+      "positive_queries_that_could_preserve_more": 76
+    },
+    {
+      "k": "entire_eligible_gallery",
+      "positive_event_coverage_across_reports": 1.0,
+      "max_single_report_positive_preservation": 0.9391304347826087,
+      "positive_queries_with_any_match": 1.0,
+      "positive_queries_with_full_match": 0.9240506329113924,
+      "positive_queries_that_could_preserve_more": 119
+    }
+  ],
+  "per_finding_availability": {
+    "1": {
+      "Enlarged Cardiomediastinum": {
+        "reference_positives": 3,
+        "covered": 0
+      },
+      "Cardiomegaly": {
+        "reference_positives": 42,
+        "covered": 31
+      },
+      "Lung Opacity": {
+        "reference_positives": 55,
+        "covered": 20
+      },
+      "Lung Lesion": {
+        "reference_positives": 20,
+        "covered": 2
+      },
+      "Edema": {
+        "reference_positives": 4,
+        "covered": 2
+      },
+      "Consolidation": {
+        "reference_positives": 5,
+        "covered": 1
+      },
+      "Pneumonia": {
+        "reference_positives": 12,
+        "covered": 3
+      },
+      "Atelectasis": {
+        "reference_positives": 21,
+        "covered": 3
+      },
+      "Pneumothorax": {
+        "reference_positives": 2,
+        "covered": 0
+      },
+      "Pleural Effusion": {
+        "reference_positives": 16,
+        "covered": 9
+      },
+      "Pleural Other": {
+        "reference_positives": 5,
+        "covered": 0
+      },
+      "Fracture": {
+        "reference_positives": 25,
+        "covered": 2
+      },
+      "Support Devices": {
+        "reference_positives": 20,
+        "covered": 3
+      }
+    },
+    "5": {
+      "Enlarged Cardiomediastinum": {
+        "reference_positives": 3,
+        "covered": 0
+      },
+      "Cardiomegaly": {
+        "reference_positives": 42,
+        "covered": 33
+      },
+      "Lung Opacity": {
+        "reference_positives": 55,
+        "covered": 35
+      },
+      "Lung Lesion": {
+        "reference_positives": 20,
+        "covered": 4
+      },
+      "Edema": {
+        "reference_positives": 4,
+        "covered": 3
+      },
+      "Consolidation": {
+        "reference_positives": 5,
+        "covered": 2
+      },
+      "Pneumonia": {
+        "reference_positives": 12,
+        "covered": 5
+      },
+      "Atelectasis": {
+        "reference_positives": 21,
+        "covered": 8
+      },
+      "Pneumothorax": {
+        "reference_positives": 2,
+        "covered": 0
+      },
+      "Pleural Effusion": {
+        "reference_positives": 16,
+        "covered": 13
+      },
+      "Pleural Other": {
+        "reference_positives": 5,
+        "covered": 0
+      },
+      "Fracture": {
+        "reference_positives": 25,
+        "covered": 7
+      },
+      "Support Devices": {
+        "reference_positives": 20,
+        "covered": 8
+      }
+    },
+    "10": {
+      "Enlarged Cardiomediastinum": {
+        "reference_positives": 3,
+        "covered": 0
+      },
+      "Cardiomegaly": {
+        "reference_positives": 42,
+        "covered": 35
+      },
+      "Lung Opacity": {
+        "reference_positives": 55,
+        "covered": 37
+      },
+      "Lung Lesion": {
+        "reference_positives": 20,
+        "covered": 4
+      },
+      "Edema": {
+        "reference_positives": 4,
+        "covered": 3
+      },
+      "Consolidation": {
+        "reference_positives": 5,
+        "covered": 3
+      },
+      "Pneumonia": {
+        "reference_positives": 12,
+        "covered": 9
+      },
+      "Atelectasis": {
+        "reference_positives": 21,
+        "covered": 13
+      },
+      "Pneumothorax": {
+        "reference_positives": 2,
+        "covered": 0
+      },
+      "Pleural Effusion": {
+        "reference_positives": 16,
+        "covered": 13
+      },
+      "Pleural Other": {
+        "reference_positives": 5,
+        "covered": 0
+      },
+      "Fracture": {
+        "reference_positives": 25,
+        "covered": 12
+      },
+      "Support Devices": {
+        "reference_positives": 20,
+        "covered": 9
+      }
+    },
+    "20": {
+      "Enlarged Cardiomediastinum": {
+        "reference_positives": 3,
+        "covered": 0
+      },
+      "Cardiomegaly": {
+        "reference_positives": 42,
+        "covered": 36
+      },
+      "Lung Opacity": {
+        "reference_positives": 55,
+        "covered": 45
+      },
+      "Lung Lesion": {
+        "reference_positives": 20,
+        "covered": 8
+      },
+      "Edema": {
+        "reference_positives": 4,
+        "covered": 4
+      },
+      "Consolidation": {
+        "reference_positives": 5,
+        "covered": 4
+      },
+      "Pneumonia": {
+        "reference_positives": 12,
+        "covered": 10
+      },
+      "Atelectasis": {
+        "reference_positives": 21,
+        "covered": 16
+      },
+      "Pneumothorax": {
+        "reference_positives": 2,
+        "covered": 0
+      },
+      "Pleural Effusion": {
+        "reference_positives": 16,
+        "covered": 13
+      },
+      "Pleural Other": {
+        "reference_positives": 5,
+        "covered": 0
+      },
+      "Fracture": {
+        "reference_positives": 25,
+        "covered": 21
+      },
+      "Support Devices": {
+        "reference_positives": 20,
+        "covered": 13
+      }
+    },
+    "507": {
+      "Enlarged Cardiomediastinum": {
+        "reference_positives": 3,
+        "covered": 3
+      },
+      "Cardiomegaly": {
+        "reference_positives": 42,
+        "covered": 42
+      },
+      "Lung Opacity": {
+        "reference_positives": 55,
+        "covered": 55
+      },
+      "Lung Lesion": {
+        "reference_positives": 20,
+        "covered": 20
+      },
+      "Edema": {
+        "reference_positives": 4,
+        "covered": 4
+      },
+      "Consolidation": {
+        "reference_positives": 5,
+        "covered": 5
+      },
+      "Pneumonia": {
+        "reference_positives": 12,
+        "covered": 12
+      },
+      "Atelectasis": {
+        "reference_positives": 21,
+        "covered": 21
+      },
+      "Pneumothorax": {
+        "reference_positives": 2,
+        "covered": 2
+      },
+      "Pleural Effusion": {
+        "reference_positives": 16,
+        "covered": 16
+      },
+      "Pleural Other": {
+        "reference_positives": 5,
+        "covered": 5
+      },
+      "Fracture": {
+        "reference_positives": 25,
+        "covered": 25
+      },
+      "Support Devices": {
+        "reference_positives": 20,
+        "covered": 20
+      }
+    }
+  },
+  "oracle_scores": {
+    "baseline": {
+      "clinical": 0.5083619702176404,
+      "pos_keep": 0.33043478260869563,
+      "neg_keep": 0.843069873997709,
+      "pos_flip": 0.13043478260869565,
+      "neg_flip": 0.026345933562428408,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.379746835443038,
+      "positive_queries_with_all_preserved": 0.2088607594936709,
+      "all_query_uid_concentration": 0.22090729783037474,
+      "positive_query_uid_concentration": 0.1518987341772152,
+      "report_text_concentration": 0.22090729783037474,
+      "teacher_report_cosine": 0.9585819244384766,
+      "RadGraph_ER_F1": 0.3131409907585484
+    },
+    "clinical_oracle_1": {
+      "clinical": 0.5083619702176404,
+      "pos_keep": 0.33043478260869563,
+      "neg_keep": 0.843069873997709,
+      "pos_flip": 0.13043478260869565,
+      "neg_flip": 0.026345933562428408,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.379746835443038,
+      "positive_queries_with_all_preserved": 0.2088607594936709,
+      "all_query_uid_concentration": 0.22090729783037474,
+      "positive_query_uid_concentration": 0.1518987341772152,
+      "report_text_concentration": 0.22090729783037474,
+      "teacher_report_cosine": 0.9585819244384766,
+      "reordered_queries": 0,
+      "RadGraph_ER_F1": 0.3131409907585484
+    },
+    "positive_oracle_1": {
+      "clinical": 0.5083619702176404,
+      "pos_keep": 0.33043478260869563,
+      "neg_keep": 0.843069873997709,
+      "pos_flip": 0.13043478260869565,
+      "neg_flip": 0.026345933562428408,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.379746835443038,
+      "positive_queries_with_all_preserved": 0.2088607594936709,
+      "all_query_uid_concentration": 0.22090729783037474,
+      "positive_query_uid_concentration": 0.1518987341772152,
+      "report_text_concentration": 0.22090729783037474,
+      "teacher_report_cosine": 0.9585819244384766,
+      "reordered_queries": 0,
+      "RadGraph_ER_F1": 0.3131409907585484
+    },
+    "no_new_flip_oracle_1": {
+      "clinical": 0.5083619702176404,
+      "pos_keep": 0.33043478260869563,
+      "neg_keep": 0.843069873997709,
+      "pos_flip": 0.13043478260869565,
+      "neg_flip": 0.026345933562428408,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.379746835443038,
+      "positive_queries_with_all_preserved": 0.2088607594936709,
+      "all_query_uid_concentration": 0.22090729783037474,
+      "positive_query_uid_concentration": 0.1518987341772152,
+      "report_text_concentration": 0.22090729783037474,
+      "teacher_report_cosine": 0.9585819244384766,
+      "reordered_queries": 0,
+      "RadGraph_ER_F1": 0.3131409907585484
+    },
+    "clinical_oracle_5": {
+      "clinical": 0.6689949698690174,
+      "pos_keep": 0.4782608695652174,
+      "neg_keep": 0.9123711340206185,
+      "pos_flip": 0.043478260869565216,
+      "neg_flip": 0.009163802978235968,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.5,
+      "positive_queries_with_all_preserved": 0.37341772151898733,
+      "all_query_uid_concentration": 0.27218934911242604,
+      "positive_query_uid_concentration": 0.17721518987341772,
+      "report_text_concentration": 0.27218934911242604,
+      "teacher_report_cosine": 0.9595313668251038,
+      "reordered_queries": 153,
+      "RadGraph_ER_F1": 0.3294324205180144
+    },
+    "positive_oracle_5": {
+      "clinical": 0.6689949698690174,
+      "pos_keep": 0.4782608695652174,
+      "neg_keep": 0.9123711340206185,
+      "pos_flip": 0.043478260869565216,
+      "neg_flip": 0.009163802978235968,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.5,
+      "positive_queries_with_all_preserved": 0.37341772151898733,
+      "all_query_uid_concentration": 0.27218934911242604,
+      "positive_query_uid_concentration": 0.17721518987341772,
+      "report_text_concentration": 0.27218934911242604,
+      "teacher_report_cosine": 0.9595313668251038,
+      "reordered_queries": 153,
+      "RadGraph_ER_F1": 0.3294324205180144
+    },
+    "no_new_flip_oracle_5": {
+      "clinical": 0.660416355396185,
+      "pos_keep": 0.4608695652173913,
+      "neg_keep": 0.9146620847651775,
+      "pos_flip": 0.04782608695652174,
+      "neg_flip": 0.006872852233676976,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.4810126582278481,
+      "positive_queries_with_all_preserved": 0.34810126582278483,
+      "all_query_uid_concentration": 0.27218934911242604,
+      "positive_query_uid_concentration": 0.17721518987341772,
+      "report_text_concentration": 0.27218934911242604,
+      "teacher_report_cosine": 0.9594695568084717,
+      "reordered_queries": 150,
+      "RadGraph_ER_F1": 0.32959947505757053
+    },
+    "clinical_oracle_10": {
+      "clinical": 0.7148289257433139,
+      "pos_keep": 0.5478260869565217,
+      "neg_keep": 0.9249713631156931,
+      "pos_flip": 0.0391304347826087,
+      "neg_flip": 0.004009163802978236,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.5822784810126582,
+      "positive_queries_with_all_preserved": 0.45569620253164556,
+      "all_query_uid_concentration": 0.2781065088757396,
+      "positive_query_uid_concentration": 0.16455696202531644,
+      "report_text_concentration": 0.2781065088757396,
+      "teacher_report_cosine": 0.9597193002700806,
+      "reordered_queries": 182,
+      "RadGraph_ER_F1": 0.33172323404776277
+    },
+    "positive_oracle_10": {
+      "clinical": 0.714828925743314,
+      "pos_keep": 0.5565217391304348,
+      "neg_keep": 0.9249713631156931,
+      "pos_flip": 0.04782608695652174,
+      "neg_flip": 0.004009163802978236,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.5949367088607594,
+      "positive_queries_with_all_preserved": 0.45569620253164556,
+      "all_query_uid_concentration": 0.2781065088757396,
+      "positive_query_uid_concentration": 0.15822784810126583,
+      "report_text_concentration": 0.2781065088757396,
+      "teacher_report_cosine": 0.9597496390342712,
+      "reordered_queries": 184,
+      "RadGraph_ER_F1": 0.3318128223030315
+    },
+    "no_new_flip_oracle_10": {
+      "clinical": 0.7062503112704817,
+      "pos_keep": 0.5304347826086957,
+      "neg_keep": 0.927262313860252,
+      "pos_flip": 0.043478260869565216,
+      "neg_flip": 0.001718213058419244,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.5632911392405063,
+      "positive_queries_with_all_preserved": 0.43037974683544306,
+      "all_query_uid_concentration": 0.2781065088757396,
+      "positive_query_uid_concentration": 0.16455696202531644,
+      "report_text_concentration": 0.2781065088757396,
+      "teacher_report_cosine": 0.9596817493438721,
+      "reordered_queries": 179,
+      "RadGraph_ER_F1": 0.3322298663674891
+    },
+    "clinical_oracle_20": {
+      "clinical": 0.795328452612182,
+      "pos_keep": 0.6739130434782609,
+      "neg_keep": 0.936426116838488,
+      "pos_flip": 0.017391304347826087,
+      "neg_flip": 0.002290950744558992,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.740506329113924,
+      "positive_queries_with_all_preserved": 0.5949367088607594,
+      "all_query_uid_concentration": 0.26429980276134124,
+      "positive_query_uid_concentration": 0.10759493670886076,
+      "report_text_concentration": 0.26429980276134124,
+      "teacher_report_cosine": 0.9603049755096436,
+      "reordered_queries": 213,
+      "RadGraph_ER_F1": 0.3376106979957813
+    },
+    "positive_oracle_20": {
+      "clinical": 0.7953284526121819,
+      "pos_keep": 0.6826086956521739,
+      "neg_keep": 0.936426116838488,
+      "pos_flip": 0.02608695652173913,
+      "neg_flip": 0.002290950744558992,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.7531645569620253,
+      "positive_queries_with_all_preserved": 0.5949367088607594,
+      "all_query_uid_concentration": 0.26429980276134124,
+      "positive_query_uid_concentration": 0.10759493670886076,
+      "report_text_concentration": 0.26429980276134124,
+      "teacher_report_cosine": 0.9603281021118164,
+      "reordered_queries": 214,
+      "RadGraph_ER_F1": 0.3375542432812834
+    },
+    "no_new_flip_oracle_20": {
+      "clinical": 0.7918397330544349,
+      "pos_keep": 0.6695652173913044,
+      "neg_keep": 0.9369988545246277,
+      "pos_flip": 0.021739130434782608,
+      "neg_flip": 0.001145475372279496,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 0.7468354430379747,
+      "positive_queries_with_all_preserved": 0.5822784810126582,
+      "all_query_uid_concentration": 0.26429980276134124,
+      "positive_query_uid_concentration": 0.10759493670886076,
+      "report_text_concentration": 0.26429980276134124,
+      "teacher_report_cosine": 0.9602077007293701,
+      "reordered_queries": 213,
+      "RadGraph_ER_F1": 0.33689201922390577
+    },
+    "clinical_oracle_gallery": {
+      "clinical": 0.9572513571392998,
+      "pos_keep": 0.9391304347826087,
+      "neg_keep": 0.9759450171821306,
+      "pos_flip": 0.0,
+      "neg_flip": 0.000572737686139748,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 1.0,
+      "positive_queries_with_all_preserved": 0.9240506329113924,
+      "all_query_uid_concentration": 0.23274161735700197,
+      "positive_query_uid_concentration": 0.0379746835443038,
+      "report_text_concentration": 0.23274161735700197,
+      "teacher_report_cosine": 0.9603869915008545,
+      "reordered_queries": 274,
+      "RadGraph_ER_F1": 0.35024783810991783
+    },
+    "positive_oracle_gallery": {
+      "clinical": 0.9572513571392998,
+      "pos_keep": 0.9391304347826087,
+      "neg_keep": 0.9759450171821306,
+      "pos_flip": 0.0,
+      "neg_flip": 0.000572737686139748,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 1.0,
+      "positive_queries_with_all_preserved": 0.9240506329113924,
+      "all_query_uid_concentration": 0.23274161735700197,
+      "positive_query_uid_concentration": 0.0379746835443038,
+      "report_text_concentration": 0.23274161735700197,
+      "teacher_report_cosine": 0.9603869915008545,
+      "reordered_queries": 274,
+      "RadGraph_ER_F1": 0.35024783810991783
+    },
+    "no_new_flip_oracle_gallery": {
+      "clinical": 0.9559365506250311,
+      "pos_keep": 0.9347826086956522,
+      "neg_keep": 0.97709049255441,
+      "pos_flip": 0.0,
+      "neg_flip": 0.0,
+      "queries_with_positive": 158,
+      "positive_queries_with_a_match": 1.0,
+      "positive_queries_with_all_preserved": 0.9177215189873418,
+      "all_query_uid_concentration": 0.23274161735700197,
+      "positive_query_uid_concentration": 0.0379746835443038,
+      "report_text_concentration": 0.23274161735700197,
+      "teacher_report_cosine": 0.9603455066680908,
+      "reordered_queries": 274,
+      "RadGraph_ER_F1": 0.35082863969406386
+    }
+  }
+}
