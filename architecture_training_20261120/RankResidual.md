@@ -1,40 +1,40 @@
 # RankResidual
 
-## 依据与架构
+## Rationale and architecture
 
-用预期医学收益更直接地优化首位候选，相比模仿整库标签分布更接近最终评价。 双图融合经过原来最佳的 W 并归一化。再加一个 512→64→512 GELU 残差的 0.5 倍，W 在这个阶段冻结。残差为零时精确复现原 D。 图像和文本编码器继续使用同一冻结 BiomedCLIP。可训练适配层参数 65,536。
+Optimize expected clinical reward to give the top-ranked report more direct supervision. Project the fused views through the selected frozen W and normalize. Add a 512→64→512 GELU residual scaled by 0.5. A zero residual reproduces the original D. The image and text encoders use the same frozen BiomedCLIP.Trainable adapter parameters: 65,536.
 
-## 超参数与训练
+## Hyperparameters and training
 
-全量 2,362 个 TRAIN 检查，AdamW，batch 64，搜索种子 42，复核种子 43、44、45，训练预算 600 步。医学收益按 TRAIN 明确标签的极性一致和矛盾算出，加权 softmax 的温度为 0.025，原语义与临床软目标的 CE 系数为 0.15。最多 600 步，每 25 步验证，在满足集中度限值的 checkpoint 中选医学分数最高者。
+Use all 2,362 TRAIN studies, AdamW, batch size 64, search seed 42, confirmation seeds 43–45, and up to 600 updates. Compute clinical reward from explicit TRAIN label agreement and reversals. Use weighted softmax temperature 0.025 and a soft-target cross-entropy coefficient of 0.15. Train up to 600 updates, validate every 25 updates, and select the highest clinical score within the concentration limit.
 
-选中的学习率为 0.0001080593215792354，衰减 0.00014238203224004674，最佳步 0。
+The selected learning rate is 0.0001080593215792354, weight decay is 0.00014238203224004674, and checkpoint is step 0.
 
-| 组合 | 学习率 | 衰减 | 附加目标 | 最佳步 | VAL 医学分数 | 首位报告占比 |
+| Trial | Learning rate | Weight decay | Additional objective | Selected step | VAL Clinical agreement | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
-| g_000 | 0.0001080593215792354 | 0.00014238203224004674 | τ=0.025，CE=0.15 | 0 | 0.5084 | 22.09% |
-| g_001 | 0.0001080593215792354 | 0.00014238203224004674 | τ=0.025，CE=0.4 | 0 | 0.5084 | 22.09% |
-| g_010 | 0.0001080593215792354 | 0.00014238203224004674 | τ=0.05，CE=0.15 | 0 | 0.5084 | 22.09% |
-| g_011 | 0.0001080593215792354 | 0.00014238203224004674 | τ=0.05，CE=0.4 | 0 | 0.5084 | 22.09% |
-| g_100 | 0.00029125602368012074 | 0.00014238203224004674 | τ=0.025，CE=0.15 | 0 | 0.5084 | 22.09% |
-| g_101 | 0.00029125602368012074 | 0.00014238203224004674 | τ=0.025，CE=0.4 | 0 | 0.5084 | 22.09% |
-| g_110 | 0.00029125602368012074 | 0.00014238203224004674 | τ=0.05，CE=0.15 | 0 | 0.5084 | 22.09% |
-| g_111 | 0.00029125602368012074 | 0.00014238203224004674 | τ=0.05，CE=0.4 | 0 | 0.5084 | 22.09% |
-| g_200 | 0.0007221410071046632 | 0.00014238203224004674 | τ=0.025，CE=0.15 | 0 | 0.5084 | 22.09% |
-| g_201 | 0.0007221410071046632 | 0.00014238203224004674 | τ=0.025，CE=0.4 | 0 | 0.5084 | 22.09% |
-| g_210 | 0.0007221410071046632 | 0.00014238203224004674 | τ=0.05，CE=0.15 | 0 | 0.5084 | 22.09% |
-| g_211 | 0.0007221410071046632 | 0.00014238203224004674 | τ=0.05，CE=0.4 | 0 | 0.5084 | 22.09% |
-| g_300 | 0.0028578120626463047 | 0.00014238203224004674 | τ=0.025，CE=0.15 | 0 | 0.5084 | 22.09% |
-| g_301 | 0.0028578120626463047 | 0.00014238203224004674 | τ=0.025，CE=0.4 | 0 | 0.5084 | 22.09% |
-| g_310 | 0.0028578120626463047 | 0.00014238203224004674 | τ=0.05，CE=0.15 | 0 | 0.5084 | 22.09% |
-| g_311 | 0.0028578120626463047 | 0.00014238203224004674 | τ=0.05，CE=0.4 | 0 | 0.5084 | 22.09% |
+| g_000 | 0.0001080593215792354 | 0.00014238203224004674 | τ=0.025, CE=0.15 | 0 | 0.5084 | 22.09% |
+| g_001 | 0.0001080593215792354 | 0.00014238203224004674 | τ=0.025, CE=0.4 | 0 | 0.5084 | 22.09% |
+| g_010 | 0.0001080593215792354 | 0.00014238203224004674 | τ=0.05, CE=0.15 | 0 | 0.5084 | 22.09% |
+| g_011 | 0.0001080593215792354 | 0.00014238203224004674 | τ=0.05, CE=0.4 | 0 | 0.5084 | 22.09% |
+| g_100 | 0.00029125602368012074 | 0.00014238203224004674 | τ=0.025, CE=0.15 | 0 | 0.5084 | 22.09% |
+| g_101 | 0.00029125602368012074 | 0.00014238203224004674 | τ=0.025, CE=0.4 | 0 | 0.5084 | 22.09% |
+| g_110 | 0.00029125602368012074 | 0.00014238203224004674 | τ=0.05, CE=0.15 | 0 | 0.5084 | 22.09% |
+| g_111 | 0.00029125602368012074 | 0.00014238203224004674 | τ=0.05, CE=0.4 | 0 | 0.5084 | 22.09% |
+| g_200 | 0.0007221410071046632 | 0.00014238203224004674 | τ=0.025, CE=0.15 | 0 | 0.5084 | 22.09% |
+| g_201 | 0.0007221410071046632 | 0.00014238203224004674 | τ=0.025, CE=0.4 | 0 | 0.5084 | 22.09% |
+| g_210 | 0.0007221410071046632 | 0.00014238203224004674 | τ=0.05, CE=0.15 | 0 | 0.5084 | 22.09% |
+| g_211 | 0.0007221410071046632 | 0.00014238203224004674 | τ=0.05, CE=0.4 | 0 | 0.5084 | 22.09% |
+| g_300 | 0.0028578120626463047 | 0.00014238203224004674 | τ=0.025, CE=0.15 | 0 | 0.5084 | 22.09% |
+| g_301 | 0.0028578120626463047 | 0.00014238203224004674 | τ=0.025, CE=0.4 | 0 | 0.5084 | 22.09% |
+| g_310 | 0.0028578120626463047 | 0.00014238203224004674 | τ=0.05, CE=0.15 | 0 | 0.5084 | 22.09% |
+| g_311 | 0.0028578120626463047 | 0.00014238203224004674 | τ=0.05, CE=0.4 | 0 | 0.5084 | 22.09% |
 
-[完整 trial 表](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/grid.csv) · [最佳 checkpoint](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/g_000/best.pt)
+Local trial table (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/grid.csv`) · Local selected checkpoint (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/g_000/best.pt`)
 
-## VAL 结果
+## VAL results
 
-原始打分 β=0 的医学分数为 0.5084，三次复核均值 0.5084，RadGraph ER 0.3131，首位报告集中度 22.09%。本结构在最终比较表的首选打分设置 β=0，复核均值 0.5084，RadGraph ER 0.3131。
+With unadjusted scores (β=0), clinical agreement is 0.5084, the three-seed mean is 0.5084, RadGraph ER F1 is 0.3131, and the most frequent top-1 share is 22.09%. The preferred scoring setting is β=0, with mean confirmation score 0.5084 and RadGraph ER F1 0.3131.
 
-最佳 epoch 在第 0 步，等同于原临床 D。此分数不能计作新残差的提升。
+The selected checkpoint was step 0, which reproduces the original clinical D. The residual yields no measured gain here.
 
-[各结构全部 VAL 设置](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/final_candidates.csv) · [最终报告材料](FINAL_REPORT_RESULTS.md)
+Local VAL comparison settings (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/final_candidates.csv`) · [Final report results](FINAL_REPORT_RESULTS.md)

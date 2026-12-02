@@ -1,4 +1,4 @@
-"""少量公共工具：保存记录、检查文件身份和固定随机种子。"""
+"""Utilities for saving records, verifying files, and setting random seeds."""
 
 import hashlib
 import json
@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 
-# 文件摘要用于防止改动数据划分后误用旧特征或 checkpoint。
+# Hashes bind cached features and checkpoints to the original data split.
 def file_hash(path):
     digest = hashlib.sha256()
     with Path(path).open("rb") as stream:
@@ -24,7 +24,7 @@ def save_json(value, path):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
 
-# 固定训练随机性；验证和测试始终使用 eval 模式。
+# Set training seeds. Validation and test use evaluation mode.
 def seed_everything(seed):
     random.seed(seed)
     np.random.seed(seed)

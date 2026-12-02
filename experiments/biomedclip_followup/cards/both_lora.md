@@ -1,25 +1,25 @@
-# 同时低秩微调视觉与文本末层
+# LoRA on both encoder tails
 
-实验名为 `both_lora`。所用基础模型为 BiomedCLIP ViT-B/16 + PubMedBERT，图像输入为成对正位及侧位胸片。
+Experiment `both_lora` uses BiomedCLIP ViT-B/16 and PubMedBERT with paired frontal and lateral radiographs.
 
-## 架构与训练
+## Architecture and training
 
-同时学习视觉最后一个 MLP 输出和文本最后一个投影的低秩增量，并训练图像 W。
+Learn low-rank updates to the final visual MLP output and text projection alongside image-side W.
 
-训练包含 2,362 个检查。最终训练步数为 550，批大小为 64。基础线性头使用 AdamW，默认学习率为 0.000150562532，默认权重衰减为 5.12306503e-05。下表的设置可覆盖这些默认值。
+Training uses 2,362 studies, 550 updates, and batches of 64. The base linear head uses AdamW with default learning rate 0.000150562532 and default weight decay 5.12306503e-05. The selected configuration can override these defaults.
 
-训练以全文语义与 13 类报告判断的一致性构建软目标。不同方法如何修改该目标、特征或排序记录如下。
+The soft training targets combine full-report semantics and agreement across 13 findings.
 
-| TRAIN 选中参数 | 值 |
+| TRAIN-selected parameter | Value |
 | --- | --- |
 | family | both_lora |
 | id | both_lora_2 |
 | rank | 12 |
 | tail_lr | 0.00055 |
 
-## 三折 TRAIN 内比较
+## Three-fold comparison within TRAIN
 
-| 配置 | 超参数 | 步数 | 临床分 | 阳性保留 | 教师余弦 | 最常见首位占比 |
+| Configuration | Hyperparameters | Updates | Clinical agreement | Positive preservation | Teacher cosine | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
 | both_lora_1 | rank=4, tail_lr=0.0002 | 250 | 0.4107 | 26.3% | 0.9538 | 39.9% |
 | both_lora_1 | rank=4, tail_lr=0.0002 | 550 | 0.4314 | 29.9% | 0.9523 | 45.4% |
@@ -28,15 +28,15 @@
 | both_lora_2 | rank=12, tail_lr=0.00055 | 550 | 0.4463 | 30.3% | 0.9535 | 38.2% |
 | both_lora_2 | rank=12, tail_lr=0.00055 | 950 | 0.4300 | 29.3% | 0.9492 | 34.2% |
 
-## 507 个 VAL 检查
+## VAL results on 507 studies
 
-| 种子 | 临床分 | 阳性保留 | 明确阴性保留 | RadGraph ER F1 | BERTScore F1 | 最常见首位占比 | 整库 UID R@5 |
+| Seed | Clinical agreement | Positive preservation | Explicit-negative preservation | RadGraph ER F1 | BERTScore F1 | Most frequent top-1 share | Full-gallery UID R@5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 42 | 0.4268 | 27.4% | 79.6% | 0.2870 | 0.8999 | 30.2% | 3.7% |
 | 43 | 0.4874 | 34.8% | 80.0% | 0.2815 | 0.8971 | 25.6% | 2.8% |
 | 44 | 0.4811 | 34.3% | 80.8% | 0.2857 | 0.8986 | 27.0% | 3.4% |
 | 45 | 0.4772 | 38.3% | 77.4% | 0.2670 | 0.8955 | 28.4% | 3.2% |
 
-四种子临床分均值为 **0.4681 ± 0.0279**，± 为样本标准差。
+Clinical agreement across four seeds is **0.4681 ± 0.0279** (mean ± sample standard deviation).
 
-[全部四份权重和训练集统计量](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/models/both_lora) · [逐病例首位报告和分数](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/both_lora__42_report_scores.csv)
+Local checkpoints and TRAIN statistics (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/models/both_lora`) · Local per-query report scores (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/both_lora__42_report_scores.csv`)

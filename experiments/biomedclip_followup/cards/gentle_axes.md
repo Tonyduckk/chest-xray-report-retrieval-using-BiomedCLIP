@@ -1,27 +1,27 @@
-# 降低临床方向对整库排序的影响
+# Reduced influence of learned clinical projections
 
-实验名为 `gentle_axes`。所用基础模型为 BiomedCLIP ViT-B/16 + PubMedBERT，图像输入为成对正位及侧位胸片。
+Experiment `gentle_axes` uses BiomedCLIP ViT-B/16 and PubMedBERT with paired frontal and lateral radiographs.
 
-## 架构与训练
+## Architecture and training
 
-在原余弦上施加较弱的 13 维预测方向匹配分，联合比较两种基础 W 及多种收缩、加分系数。
+Give learned 13-finding agreement a small contribution to the cosine score. Compare two base W matrices and several shrinkage and score weights.
 
-训练包含 2,362 个检查。最终训练步数为 950，批大小为 64。基础线性头使用 AdamW，默认学习率为 0.000150562532，默认权重衰减为 5.12306503e-05。下表的设置可覆盖这些默认值。
+Training uses 2,362 studies, 950 updates, and batches of 64. The base linear head uses AdamW with default learning rate 0.000150562532 and default weight decay 5.12306503e-05. The selected configuration can override these defaults.
 
-训练以全文语义与 13 类报告判断的一致性构建软目标。不同方法如何修改该目标、特征或排序记录如下。
+The soft training targets combine full-report semantics and agreement across 13 findings.
 
-| TRAIN 选中参数 | 值 |
+| TRAIN-selected parameter | Value |
 | --- | --- |
 | id | t03 |
 | family | gentle_axes |
 | base | control |
 | axes | 0.06 |
 | ridge | 0.1 |
-| 继承的完整基础配置 | {"spec": {"family": "control", "id": "control_1"}, "step": 950} |
+| Inherited base configuration | {"spec": {"family": "control", "id": "control_1"}, "step": 950} |
 
-## 三折 TRAIN 内比较
+## Three-fold comparison within TRAIN
 
-| 配置 | 超参数 | 步数 | 临床分 | 阳性保留 | 教师余弦 | 最常见首位占比 |
+| Configuration | Hyperparameters | Updates | Clinical agreement | Positive preservation | Teacher cosine | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
 | t01 | base=control, axes=0.018, ridge=0.1 | 950 | 0.4552 | 32.5% | 0.9536 | 35.0% |
 | t02 | base=control, axes=0.038, ridge=0.18 | 950 | 0.4667 | 34.8% | 0.9528 | 31.0% |
@@ -32,23 +32,23 @@
 | t17 | base=polarity_cost, axes=0.06, ridge=0.1 | 950 | 0.4691 | 37.9% | 0.9509 | 25.2% |
 | t18 | base=polarity_cost, axes=0.1, ridge=0.35 | 950 | 0.4695 | 39.3% | 0.9504 | 26.0% |
 
-## 507 个 VAL 检查
+## VAL results on 507 studies
 
-| 种子 | 临床分 | 阳性保留 | 明确阴性保留 | RadGraph ER F1 | BERTScore F1 | 最常见首位占比 | 整库 UID R@5 |
+| Seed | Clinical agreement | Positive preservation | Explicit-negative preservation | RadGraph ER F1 | BERTScore F1 | Most frequent top-1 share | Full-gallery UID R@5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 42 | 0.4873 | 35.7% | 77.9% | 0.2902 | 0.9002 | 25.2% | 4.3% |
 | 43 | 0.4831 | 35.2% | 77.1% | 0.2869 | 0.9001 | 15.2% | 4.7% |
 | 44 | 0.4825 | 35.2% | 77.4% | 0.2830 | 0.8988 | 17.9% | 4.3% |
 | 45 | 0.4821 | 34.8% | 77.8% | 0.2870 | 0.9000 | 25.2% | 4.7% |
 
-四种子临床分均值为 **0.4837 ± 0.0024**，± 为样本标准差。
+Clinical agreement across four seeds is **0.4837 ± 0.0024** (mean ± sample standard deviation).
 
-[全部四份权重和训练集统计量](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/tradeoff/models/gentle_axes) · [逐病例首位报告和分数](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/gentle_axes__42_report_scores.csv)
+Local checkpoints and TRAIN statistics (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/tradeoff/models/gentle_axes`) · Local per-query report scores (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/gentle_axes__42_report_scores.csv`)
 
-## 用主 Notebook 原权重直接比较
+## Comparison with the original checkpoint held fixed
 
-| 临床分 | 阳性保留 | 明确阴性保留 | RadGraph ER F1 | BERTScore F1 | 最常见首位占比 |
+| Clinical agreement | Positive preservation | Explicit-negative preservation | RadGraph ER F1 | BERTScore F1 | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- |
 | 0.4809 | 34.8% | 78.0% | 0.2904 | 0.8993 | 20.3% |
 
-相对当前 D 的临床差值为 -0.0275，配对 95% 区间为 [-0.0562, -0.0003]。此处只做探索性比较。
+The exploratory difference in clinical agreement against Final D is -0.0275 (paired 95% CI [-0.0562, -0.0003]).

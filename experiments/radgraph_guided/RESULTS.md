@@ -1,62 +1,62 @@
-# RadGraph 监督对 Final D 的影响
+# Effect of RadGraph supervision on Final D
 
-在 507 个验证病例上，RadGraph 辅助把 Top‑1 RadGraph ER F1 从 **0.3131** 提高到 **0.3457**，同时把 13 类临床一致性从 **0.5084** 降到 **0.4632**。阳性保留率下降，首位报告也更集中。额外加极性惩罚后，临床分回升到 **0.4834**，仍低于原 D。
+On 507 validation studies, RadGraph guidance raised top-1 RadGraph ER F1 from **0.3131** to **0.3457** while clinical agreement across 13 findings fell from **0.5084** to **0.4632**. Positive preservation fell and first-ranked reports became more concentrated. The polarity penalty partially recovered clinical agreement to **0.4834**.
 
-## 架构和训练
+## Architecture and training
 
-从冻结的 Final D 权重起步，保留两幅胸片的 50／50 融合、冻结的 BiomedCLIP 双编码器和 512 × 512 线性投影。保留原有的全候选软目标交叉熵。每批额外在模型当时排得最高的 K 份合格报告中，以固定的 RadGraph ER 分数构造软目标，计算第二个交叉熵。额外极性惩罚版本对含任一明确相反标签的候选再扣 0.25。两个分布都在其对应的候选上归一化。辅助项使用 0.10 的目标温度，学生温度为 0.07。Top‑K 的索引和目标分数固定，候选余弦分数参与反向传播，AdamW 只更新 W。
+Initialize from Final D and retain equal-weight dual views, frozen BiomedCLIP, and a 512 × 512 linear projection. Keep the original full-candidate soft-target cross-entropy. For each batch, select the model's K highest-scoring eligible reports and use their fixed RadGraph ER scores to build a second target distribution. The polarity variant applies an extra 0.25 penalty when a candidate has any explicit reversal. Both targets normalize within their respective candidate sets. The auxiliary target temperature is 0.10 and the student temperature is 0.07. Top-K indices and target scores remain fixed while gradients flow through cosine scores to W, which AdamW updates.
 
-RadGraph‑XL 在本地标注了 2,362 个 TRAIN 检查的 1,944 份不同文本。训练候选按规范化文本去重，对每个查询排除同组和同文候选。批量计算的 ER 与官方评分函数核对了 3,944 个报告对。同分的辅助目标给该查询零辅助权重。 [RadGraph‑XL](https://physionet.org/content/radgraph-xl/1.0.0/)
+Local RadGraph-XL annotated 1,944 distinct reports from 2,362 TRAIN studies. Deduplicate by normalized text and exclude same-group or identical-text candidates. The batched ER scorer was checked against the official scorer on 3,944 pairs. A tied auxiliary target contributes zero auxiliary weight. [RadGraph-XL](https://physionet.org/content/radgraph-xl/1.0.0/)
 
-完整的候选数、辅助权重和训练步数先在 TRAIN 内按数据组及规范化文本做三折选择。每折用该折训练数据重建初始 W，再继续训练，以免把原 W 已看过的病例用于折内选参。三折比较 12 个辅助设置及同条件对照，并检查了 75、200、450 步。设置锁定后，从同一份原始 D 权重用全量 TRAIN 和四个种子重训。对照沿用原损失，使用相同的学习率、批次顺序和额外步数。
+Choose the shortlist size, auxiliary weight, and training step using three folds within TRAIN, grouping by study group and normalized text. Rebuild the starting W on each fold's training studies before continuation so that its validation cases are held out. Compare 12 auxiliary settings and matched controls at 75, 200, and 450 updates. After locking the settings, train four seeds on all TRAIN studies from the original D. The continued-training control keeps the original loss and matches the learning rate, batch order, and number of updates.
 
-| 方法 | K | 辅助项权重 | 继续训练步数 |
+| Method | K | Auxiliary weight | Additional updates |
 | --- | --- | --- | --- |
 | radgraph | 64 | 0.7 | 200 |
 | radgraph_with_polarity | 32 | 0.3 | 200 |
 
-## 507 个 VAL 病例的表现
+## VAL results on 507 studies
 
-原 Final D 为部署权重的单次测量，其余行是四个配对种子的均值。Top‑1 指标排除同组和同文候选。整库 UID Recall@5 保留原报告作为候选。验证集在项目中已使用多次。
+Original Final D is a single deployed checkpoint. The other rows average four paired seeds. Top-1 metrics exclude same-group and identical-text reports. Full-gallery UID Recall@5 includes the original candidate. The validation split has been reused within the project.
 
-| 方法 | RadGraph ER F1 ↑ | RadGraph Complete F1 ↑ | BERTScore F1 ↑ | 临床分 ↑ | 阳性保留 ↑ | 阴性保留 ↑ | 阳性→明确阴性 ↓ | 阴性→阳性 ↓ | UID R@5 ↑ | 最常见首位占比 ↓ |
+| Method | RadGraph ER F1 ↑ | RadGraph Complete F1 ↑ | BERTScore F1 ↑ | Clinical agreement ↑ | Positive preservation ↑ | Explicit-negative preservation ↑ | Positive → explicit negative ↓ | Explicit negative → positive ↓ | UID R@5 ↑ | Most frequent top-1 share ↓ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 原 Final D | 0.3131 | 0.2419 | 0.9035 | 0.5084 | 33.04% | 84.31% | 13.04% | 2.63% | 4.14% | 22.09% |
-| 同样多训 200 步 | 0.3085 | 0.2361 | 0.9033 | 0.4849 | 30.87% | 84.26% | 15.54% | 2.61% | 3.90% | 30.62% |
-| RadGraph 辅助 | 0.3457 | 0.2676 | 0.9053 | 0.4632 | 25.33% | 84.54% | 15.76% | 1.46% | 3.40% | 63.66% |
-| RadGraph + 额外极性惩罚 | 0.3345 | 0.2613 | 0.9047 | 0.4834 | 27.61% | 84.56% | 13.59% | 1.90% | 3.25% | 52.91% |
+| Original Final D | 0.3131 | 0.2419 | 0.9035 | 0.5084 | 33.04% | 84.31% | 13.04% | 2.63% | 4.14% | 22.09% |
+| Original loss, 200 more updates | 0.3085 | 0.2361 | 0.9033 | 0.4849 | 30.87% | 84.26% | 15.54% | 2.61% | 3.90% | 30.62% |
+| RadGraph auxiliary loss | 0.3457 | 0.2676 | 0.9053 | 0.4632 | 25.33% | 84.54% | 15.76% | 1.46% | 3.40% | 63.66% |
+| RadGraph plus polarity penalty | 0.3345 | 0.2613 | 0.9047 | 0.4834 | 27.61% | 84.56% | 13.59% | 1.90% | 3.25% | 52.91% |
 
-### 同一随机种子 42 的配对差值
+### Paired differences for seed 42
 
-下表是新模型减原 Final D。区间由 6,000 次按数据组重抽样得到，条件为固定的验证报告库和已保存权重。RadGraph ER 同时用于这次的训练和评价，Complete F1 使用更严格的实体与关系匹配，两个分数共享自动图标注。
+Each difference is the variant minus Original Final D. Intervals use 6,000 paired study-group resamples with the gallery and checkpoints fixed. RadGraph ER supplies training supervision and an evaluation metric. Complete F1 uses stricter matching on the same automatic graph annotations.
 
-| 方法 | 指标 | 差值 | 配对 95% 区间 |
+| Method | Metric | Difference | Paired 95% CI |
 | --- | --- | --- | --- |
-| RadGraph 辅助 | RadGraph ER F1 | +0.0364 | [+0.0282, +0.0450] |
-| RadGraph 辅助 | 13 类临床一致性 | -0.0470 | [-0.0872, -0.0115] |
-| RadGraph + 额外极性惩罚 | RadGraph ER F1 | +0.0245 | [+0.0176, +0.0314] |
-| RadGraph + 额外极性惩罚 | 13 类临床一致性 | -0.0376 | [-0.0722, -0.0068] |
+| RadGraph auxiliary loss | RadGraph ER F1 | +0.0364 | [+0.0282, +0.0450] |
+| RadGraph auxiliary loss | 13-finding clinical agreement | -0.0470 | [-0.0872, -0.0115] |
+| RadGraph plus polarity penalty | RadGraph ER F1 | +0.0245 | [+0.0176, +0.0314] |
+| RadGraph plus polarity penalty | 13-finding clinical agreement | -0.0376 | [-0.0722, -0.0068] |
 
-### 结果集中在哪些病例
+### Performance by reference-positive subgroup
 
-下面按参考报告有无至少一个自动标为阳性的发现分组。VAL 有 158 个病例带阳性标签，349 个无阳性标签。
+Group queries by whether their reference has at least one automatically labeled positive finding. VAL has 158 cases with a positive and 349 without one.
 
-| 方法 | 有阳性组 ER | 无阳性组 ER | 有阳性组最常见报告占比 | 无阳性组最常见报告占比 |
+| Method | ER with positives | ER without positives | Top-1 share with positives | Top-1 share without positives |
 | --- | --- | --- | --- | --- |
-| 原 Final D | 0.2351 | 0.3485 | 15.19% | 25.21% |
-| 同样多训 200 步 | 0.2288 | 0.3474 | 13.29% | 36.10% |
-| RadGraph 辅助 | 0.2529 | 0.3934 | 47.47% | 70.49% |
-| RadGraph + 额外极性惩罚 | 0.2493 | 0.3776 | 41.14% | 61.32% |
+| Original Final D | 0.2351 | 0.3485 | 15.19% | 25.21% |
+| Original loss, 200 more updates | 0.2288 | 0.3474 | 13.29% | 36.10% |
+| RadGraph auxiliary loss | 0.2529 | 0.3934 | 47.47% | 70.49% |
+| RadGraph plus polarity penalty | 0.2493 | 0.3776 | 41.14% | 61.32% |
 
-种子 42 下，两者最常返回的候选都是 UID 3501，以 “No acute cardiopulmonary abnormality” 开头。RadGraph 辅助把这份报告排在 321／507 个病例的首位，原 D 为 112／507。
+With seed 42, both methods returned the same report most often. RadGraph guidance ranked it first for 321/507 queries, compared with 112/507 for Original D.
 
-这轮实验说明，直接优化图匹配可以提高图指标和少量语义分数，同时可能让模型偏向常见模板。正负翻转的两个方向并未一起改善，且阳性发现保留下降。按照项目同时看语义与医学判断的目标，实验结果支持继续使用原 D。此次仅在历史 VAL 做比较，部署权重和主 Notebook 经校验一致，历史 TEST 结果沿用既有评估。
+Direct graph supervision improved ER and slightly improved some text scores, while retrieval concentrated more on common report templates. Positive preservation declined and the two reversal rates did not improve together. The project therefore retained Original D. This comparison uses historical VAL, the original deployment checkpoint, and existing TEST evidence.
 
-[四种子逐项指标](../../outputs/dual_view_retrieval/runs/radgraph_guided_20261125/val_all_seeds.csv) · [阈值与配置搜索](../../outputs/dual_view_retrieval/runs/radgraph_guided_20261125/inner_selection.csv) · [配对分析](../../outputs/dual_view_retrieval/runs/radgraph_guided_20261125/val_paired_intervals.json) · [训练好的 W](../../outputs/dual_view_retrieval/runs/radgraph_guided_20261125/checkpoints)
+Local four-seed results (`outputs/dual_view_retrieval/runs/radgraph_guided_20261125/val_all_seeds.csv`) · Local configuration search (`outputs/dual_view_retrieval/runs/radgraph_guided_20261125/inner_selection.csv`) · Local paired comparison (`outputs/dual_view_retrieval/runs/radgraph_guided_20261125/val_paired_intervals.json`) · Local trained projections (`outputs/dual_view_retrieval/runs/radgraph_guided_20261125/checkpoints`)
 
-## 复现
+## Reproduction
 
-在项目目录、原 Conda 环境下运行。RadGraph 标注使用本地缓存，运行程序会另存训练结果。
+Run the commands from the repository root in the project Conda environment. RadGraph annotations are cached locally and the experiment writes a separate run directory.
 
 ```text
 python experiments/radgraph_guided/prepare_graphs.py

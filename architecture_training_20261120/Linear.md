@@ -1,39 +1,39 @@
 # Linear
 
-## 依据与架构
+## Rationale and architecture
 
-同一训练规则下的简单对照，验证非线性和动态融合是否带来稳定收益。 正侧位 BiomedCLIP 向量等权平均并归一化 → 无偏置 512×512 W → 归一化。 图像和文本编码器继续使用同一冻结 BiomedCLIP。可训练适配层参数 262,144。
+Use the linear head as the matched control for nonlinear projection and dynamic fusion. Average the frontal and lateral BiomedCLIP vectors equally and normalize, then apply a bias-free 512 × 512 W and normalize again. The image and text encoders use the same frozen BiomedCLIP.Trainable adapter parameters: 262,144.
 
-## 超参数与训练
+## Hyperparameters and training
 
-全量 2,362 个 TRAIN 检查，AdamW，batch 64，搜索种子 42，复核种子 43、44、45，训练预算 1000 步。训练临床权重 λ=0.905236426601243。
+Use all 2,362 TRAIN studies, AdamW, batch size 64, search seed 42, confirmation seeds 43–45, and up to 1000 updates. Clinical weight is λ=0.905236426601243.
 
-选中的学习率为 0.00015056253242260755，衰减 5.123065034532936e-05，最佳步 950。
+The selected learning rate is 0.00015056253242260755, weight decay is 5.123065034532936e-05, and checkpoint is step 950.
 
-| 组合 | 学习率 | 衰减 | 附加目标 | 最佳步 | VAL 医学分数 | 首位报告占比 |
+| Trial | Learning rate | Weight decay | Additional objective | Selected step | VAL Clinical agreement | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
-| grid/0_0 | 0.0001080593215792354 | 5.123065034532936e-05 | 固定 | 950 | 0.4878 | 26.23% |
-| grid/0_1 | 0.0001080593215792354 | 0.00014238203224004674 | 固定 | 950 | 0.4878 | 26.23% |
-| grid/0_2 | 0.0001080593215792354 | 0.00018776589908254914 | 固定 | 950 | 0.4878 | 26.23% |
-| grid/1_0 | 0.00015056253242260755 | 5.123065034532936e-05 | 固定 | 950 | 0.5084 | 22.09% |
-| grid/1_1 | 0.00015056253242260755 | 0.00014238203224004674 | 固定 | 950 | 0.5084 | 22.09% |
-| grid/1_2 | 0.00015056253242260755 | 0.00018776589908254914 | 固定 | 950 | 0.5084 | 22.09% |
-| grid/2_0 | 0.00029125602368012074 | 5.123065034532936e-05 | 固定 | 850 | 0.5011 | 18.54% |
-| grid/2_1 | 0.00029125602368012074 | 0.00014238203224004674 | 固定 | 850 | 0.5011 | 18.54% |
-| grid/2_2 | 0.00029125602368012074 | 0.00018776589908254914 | 固定 | 850 | 0.5011 | 18.54% |
-| grid/3_0 | 0.0007221410071046632 | 5.123065034532936e-05 | 固定 | 150 | 0.4880 | 28.40% |
-| grid/3_1 | 0.0007221410071046632 | 0.00014238203224004674 | 固定 | 150 | 0.4880 | 28.40% |
-| grid/3_2 | 0.0007221410071046632 | 0.00018776589908254914 | 固定 | 150 | 0.4880 | 28.40% |
-| grid/4_0 | 0.0028578120626463047 | 5.123065034532936e-05 | 固定 | 150 | 0.4994 | 31.76% |
-| grid/4_1 | 0.0028578120626463047 | 0.00014238203224004674 | 固定 | 150 | 0.4994 | 31.76% |
-| grid/4_2 | 0.0028578120626463047 | 0.00018776589908254914 | 固定 | 150 | 0.4994 | 31.76% |
+| grid/0_0 | 0.0001080593215792354 | 5.123065034532936e-05 | Fixed | 950 | 0.4878 | 26.23% |
+| grid/0_1 | 0.0001080593215792354 | 0.00014238203224004674 | Fixed | 950 | 0.4878 | 26.23% |
+| grid/0_2 | 0.0001080593215792354 | 0.00018776589908254914 | Fixed | 950 | 0.4878 | 26.23% |
+| grid/1_0 | 0.00015056253242260755 | 5.123065034532936e-05 | Fixed | 950 | 0.5084 | 22.09% |
+| grid/1_1 | 0.00015056253242260755 | 0.00014238203224004674 | Fixed | 950 | 0.5084 | 22.09% |
+| grid/1_2 | 0.00015056253242260755 | 0.00018776589908254914 | Fixed | 950 | 0.5084 | 22.09% |
+| grid/2_0 | 0.00029125602368012074 | 5.123065034532936e-05 | Fixed | 850 | 0.5011 | 18.54% |
+| grid/2_1 | 0.00029125602368012074 | 0.00014238203224004674 | Fixed | 850 | 0.5011 | 18.54% |
+| grid/2_2 | 0.00029125602368012074 | 0.00018776589908254914 | Fixed | 850 | 0.5011 | 18.54% |
+| grid/3_0 | 0.0007221410071046632 | 5.123065034532936e-05 | Fixed | 150 | 0.4880 | 28.40% |
+| grid/3_1 | 0.0007221410071046632 | 0.00014238203224004674 | Fixed | 150 | 0.4880 | 28.40% |
+| grid/3_2 | 0.0007221410071046632 | 0.00018776589908254914 | Fixed | 150 | 0.4880 | 28.40% |
+| grid/4_0 | 0.0028578120626463047 | 5.123065034532936e-05 | Fixed | 150 | 0.4994 | 31.76% |
+| grid/4_1 | 0.0028578120626463047 | 0.00014238203224004674 | Fixed | 150 | 0.4994 | 31.76% |
+| grid/4_2 | 0.0028578120626463047 | 0.00018776589908254914 | Fixed | 150 | 0.4994 | 31.76% |
 
-[完整 trial 表](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/grid.csv) · [最佳 checkpoint](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/Linear/grid/1_0/best.pt)
+Local trial table (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/grid.csv`) · Local selected checkpoint (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/Linear/grid/1_0/best.pt`)
 
-## VAL 结果
+## VAL results
 
-原始打分 β=0 的医学分数为 0.5084，三次复核均值 0.4917，RadGraph ER 0.3131，首位报告集中度 22.09%。本结构在最终比较表的首选打分设置 β=0，复核均值 0.4917，RadGraph ER 0.3131。
+With unadjusted scores (β=0), clinical agreement is 0.5084, the three-seed mean is 0.4917, RadGraph ER F1 is 0.3131, and the most frequent top-1 share is 22.09%. The preferred scoring setting is β=0, with mean confirmation score 0.4917 and RadGraph ER F1 0.3131.
 
-选为最终结构，在锁定的 TEST 上评价。
+Selected as Final Model D and evaluated on the locked TEST split.
 
-[各结构全部 VAL 设置](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/final_candidates.csv) · [最终报告材料](FINAL_REPORT_RESULTS.md)
+Local VAL comparison settings (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/final_candidates.csv`) · [Final report results](FINAL_REPORT_RESULTS.md)

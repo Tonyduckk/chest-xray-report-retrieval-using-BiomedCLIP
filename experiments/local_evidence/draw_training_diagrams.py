@@ -67,12 +67,12 @@ def frame(title, subtitle, result, thumbnails):
     ax.text(.57,8.04,subtitle,va="top",fontsize=11.7,color=TEXT)
     ax.plot([.55,15.45],[7.67,7.67],color="#c8d8e7",lw=1.2)
     rounded(ax,.55,3.75,14.89,3.68,BLUE_BAND,BLUE_BAND)
-    ax.text(.80,7.17,"TRAIN 影像输入与前向计算",va="center",fontsize=11.4,color=INK,weight="bold")
+    ax.text(.80,7.17,"TRAIN image inputs and forward pass",va="center",fontsize=11.4,color=INK,weight="bold")
     rounded(ax,.55,.65,14.89,2.82,"#ffffff","#c8d8e7")
-    ax.text(.80,3.23,"TRAIN 监督与参数拟合",va="center",fontsize=11.4,color=ORANGE,weight="bold")
-    ax.text(.57,.33,"示例胸片来自 IU X-Ray TRAIN。橙色框标出训练或拟合位置。",fontsize=9.3,color=TEXT,va="center")
+    ax.text(.80,3.23,"TRAIN supervision and parameter fitting",va="center",fontsize=11.4,color=ORANGE,weight="bold")
+    ax.text(.57,.33,"Example radiographs: IU X-Ray TRAIN. Orange marks fitted components.",fontsize=9.3,color=TEXT,va="center")
     ax.text(15.45,.33,result,fontsize=9.3,color=TEXT,va="center",ha="right")
-    for img,y,label in zip(thumbnails,(5.92,4.41),("正位","侧位"),strict=True):
+    for img,y,label in zip(thumbnails,(5.92,4.41),("Frontal","Lateral"),strict=True):
         ax.imshow(img,cmap="gray",extent=(.94,1.92,y,y+1.04),aspect="auto",zorder=2)
         ax.text(1.43,y-.12,label,ha="center",va="center",fontsize=9.5,color=INK,weight="bold")
     ax.plot([1.96,2.20,2.20,1.96],[6.44,6.44,4.93,4.93],color="#50738d",lw=1.47)
@@ -97,84 +97,84 @@ def save(fig, name):
 
 
 def prompts(thumbs):
-    fig,ax=frame("全图与局部影像提示","用肯定／否定提示定位影像证据，再学习 13 类发现的四种状态。",
-                 "VAL · 临床一致性 49.48%  /  RadGraph ER F1 36.38%",thumbs)
-    card(ax,2.48,5.02,2.75,1.36,"冻结图像编码器","同一 BiomedCLIP 编码两张图\n每视图保留全图和 16 个区域")
-    card(ax,5.72,5.02,2.94,1.36,"全图与区域向量","全图进入分类分支\n区域进入 512→32→512 适配层","fit")
-    card(ax,9.15,5.02,2.90,1.36,"匹配并汇总","区域和全图与提示比相似度\n结合全图分类信号","fit")
-    card(ax,12.48,5.02,2.69,1.36,"13 类 × 4 状态","阳性、明确阴性\n未提及、不确定","output")
-    card(ax,3.43,4.02,5.22,.86,"26 条提示向量 · 冻结 BiomedCLIP 文本编码")
+    fig,ax=frame("Global and local image prompts","Match positive and negative prompts to image evidence and predict four states for 13 findings.",
+                 "VAL · Clinical agreement 49.48%  /  RadGraph ER F1 36.38%",thumbs)
+    card(ax,2.48,5.02,2.75,1.36,"Frozen image encoder","Shared BiomedCLIP\nGlobal and 16 regions per view")
+    card(ax,5.72,5.02,2.94,1.36,"Global and regional vectors","Global classification branch\n512→32→512 region adapter","fit")
+    card(ax,9.15,5.02,2.90,1.36,"Match and pool evidence","Score image prompts\nand combine global logits","fit")
+    card(ax,12.48,5.02,2.69,1.36,"13 findings × 4 states","Positive, explicit negative,\nblank, uncertain","output")
+    card(ax,3.43,4.02,5.22,.86,"26 frozen BiomedCLIP text prompt vectors")
     connect(ax,(5.23,5.69),(5.72,5.69))
     connect(ax,(8.66,5.69),(9.15,5.69))
     connect(ax,(12.05,5.69),(12.48,5.69))
     connect(ax,(8.65,4.45),(10.60,4.45),(10.60,5.02),color="#147467")
     training(ax,[
-        ("TRAIN 原报告","Findings＋Impression\n与同一检查的胸片配对","target"),
-        ("CheXbert 四状态标签","13 类发现的自动标签\n明确阳性与阴性单独标记","target"),
-        ("训练损失","加权四分类交叉熵\n＋0.40×明确极性二元损失","fit"),
-        ("反向传播","更新全图分类头、局部适配器\n以及提示证据融合权重","fit"),
+        ("TRAIN reference reports","Findings and Impression\nPaired to the same study","target"),
+        ("CheXbert labels","Four states for each finding\nwith separate polarities","target"),
+        ("Training loss","Weighted four-class CE\n+ 0.40 × polarity BCE","fit"),
+        ("Backpropagation","Update the global head, region\nadapter, and prompt weights","fit"),
     ])
     save(fig,"01_local_prompts.png")
 
 
 def fusion(thumbs):
-    fig,ax=frame("按发现校准概率融合","为每类发现分别校准阳性和明确阴性，学习局部提示与相似病例的混合权重。",
-                 "VAL · 临床一致性 49.67%  /  RadGraph ER F1 36.34%",thumbs)
-    card(ax,2.48,5.02,2.52,1.36,"TRAIN 胸片特征","局部提示模型与邻居模型\n各给出一组折外预测")
-    card(ax,5.55,5.84,2.95,1.11,"局部提示模型","该发现的阳性／阴性概率")
-    card(ax,5.55,4.36,2.95,1.11,"相似病例模型","按训练近邻的报告加权")
-    card(ax,9.15,5.02,2.90,1.36,"学习混合权重","13 类 × 阳性／明确阴性\n每个状态各有 α ∈ [0, 1]","fit")
-    card(ax,12.48,5.02,2.69,1.36,"融合后概率","α × 局部提示\n＋(1−α) × 病例邻居","output")
+    fig,ax=frame("Calibrated finding probability fusion","Learn a different blend of local and neighbor predictions for each finding and polarity.",
+                 "VAL · Clinical agreement 49.67%  /  RadGraph ER F1 36.34%",thumbs)
+    card(ax,2.48,5.02,2.52,1.36,"TRAIN image features","Local prompts and neighbors\nprovide out-of-fold predictions")
+    card(ax,5.55,5.84,2.95,1.11,"Local prompt model","Positive and negative scores")
+    card(ax,5.55,4.36,2.95,1.11,"Similar-study model","Weight nearby TRAIN reports")
+    card(ax,9.15,5.02,2.90,1.36,"Fit mixing weights","13 findings × two polarities\nα ∈ [0, 1] per output","fit")
+    card(ax,12.48,5.02,2.69,1.36,"Blended probability","α × local prompts\n+ (1−α) × study neighbors","output")
     connect(ax,(5.00,5.69),(5.26,5.69),(5.26,6.38),(5.55,6.38))
     connect(ax,(5.00,5.69),(5.26,5.69),(5.26,4.91),(5.55,4.91))
     connect(ax,(8.50,6.38),(8.81,6.38),(8.81,5.90),(9.15,5.90))
     connect(ax,(8.50,4.91),(8.81,4.91),(8.81,5.43),(9.15,5.43))
     connect(ax,(12.05,5.69),(12.48,5.69))
     training(ax,[
-        ("TRAIN 按组分折","每个病例的两组预测均来自\n在其他折训练的模型","target"),
-        ("CheXbert 监督","分别标记是否为阳性\n以及是否为明确阴性","target"),
-        ("校准目标","二元负对数似然\n＋向全局混合权重收缩","fit"),
-        ("一维有界优化","求出每个 α，共 26 个权重\n独立拟合后保存","fit"),
+        ("Grouped TRAIN folds","Both predictions for each case\ncome from other training folds","target"),
+        ("CheXbert supervision","Positive and explicit negative\nare separate targets","target"),
+        ("Calibration objective","Binary negative log-likelihood\nwith shrinkage to a global blend","fit"),
+        ("Bounded optimization","Fit 26 separate scalar α values\nand save the coefficients","fit"),
     ])
     save(fig,"02_probability_fusion.png")
 
 
 def lora(thumbs):
-    fig,ax=frame("微调末层注意力 LoRA","原 BiomedCLIP 提供视觉特征，梯度进入最后一个视觉 block 的 Query／Value 低秩支路。",
-                 "VAL · 临床一致性 49.72%  /  RadGraph ER F1 36.14%",thumbs)
-    card(ax,2.48,5.02,2.71,1.36,"冻结视觉前缀","正、侧位共用原 ViT-B/16\n读入最后一层前的 token")
-    card(ax,5.68,5.02,3.21,1.36,"末层注意力＋LoRA","秩 8 的残差加到 Query／Value\n原注意力权重和 Key 冻结","fit")
-    card(ax,9.34,5.02,2.71,1.36,"双图向量与共享头","每视图 512 维\n拼接后进入 160 维头","fit")
-    card(ax,12.48,5.02,2.69,1.36,"两个预测头","13 类 × 4 状态\n180 个常见图谱元素","output")
-    card(ax,4.62,4.02,6.25,.86,"原始冻结图像向量为向量保持项提供参照")
+    fig,ax=frame("LoRA on final visual attention","Update rank-8 query and value branches in the final BiomedCLIP visual block.",
+                 "VAL · Clinical agreement 49.72%  /  RadGraph ER F1 36.14%",thumbs)
+    card(ax,2.48,5.02,2.71,1.36,"Frozen visual prefix","Shared ViT-B/16\nTokens before the final block")
+    card(ax,5.68,5.02,3.21,1.36,"Final attention with LoRA","Rank-8 residual for Q and V\nFrozen base attention and K","fit")
+    card(ax,9.34,5.02,2.71,1.36,"Dual views and shared head","512-D per view\nConcatenate, then map to 160-D","fit")
+    card(ax,12.48,5.02,2.69,1.36,"Two prediction heads","13 findings × 4 states\n180 common graph elements","output")
+    card(ax,4.62,4.02,6.25,.86,"Use original frozen embeddings for the preservation loss")
     connect(ax,(5.19,5.69),(5.68,5.69))
     connect(ax,(8.89,5.69),(9.34,5.69))
     connect(ax,(12.05,5.69),(12.48,5.69))
     training(ax,[
-        ("TRAIN 原报告","同一次检查的报告全文\n供自动标签与图谱标注","target"),
-        ("两套监督标注","CheXbert 13 类状态\nRadGraph 180 个图谱元素","target"),
-        ("联合损失","加权临床 CE＋0.36×极性 BCE\n＋0.22×图谱 BCE\n＋0.20×原向量保持项","fit"),
-        ("反向传播","更新 Q／V 的低秩矩阵\n以及共享层、发现头和图元素头","fit"),
+        ("TRAIN reference reports","Use full reports for findings\nand graph annotations","target"),
+        ("Two label sources","13 CheXbert findings\n180 RadGraph elements","target"),
+        ("Combined loss","Finding CE + 0.36 × polarity BCE\n+ 0.22 × graph BCE\n+ 0.20 × preservation","fit"),
+        ("Backpropagation","Update Q/V LoRA, shared layer,\nfinding head, and graph head","fit"),
     ])
     save(fig,"03_attention_lora.png")
 
 
 def probe(thumbs):
-    fig,ax=frame("全图与区域统计探针","用冻结特征的全图、局部均值和标准差拟合轻量的多输出核岭回归。",
-                 "VAL · 临床一致性 53.23%  /  RadGraph ER F1 34.02%",thumbs)
-    card(ax,2.48,5.02,2.71,1.36,"冻结图像编码器","正、侧位各 512 维全图向量\n每视图另有 4×4 区域")
-    card(ax,5.66,5.02,3.18,1.36,"区域统计描述","每视图与 2×2 分区\n分别求区域向量均值、标准差")
-    card(ax,9.29,5.02,2.76,1.36,"构造两类相似度核","全图核和区域核\n用 TRAIN 的中心与尺度混合")
-    card(ax,12.48,5.02,2.69,1.36,"拟合后 26 个分数","13 类各输出\n阳性分、明确阴性分","output")
-    card(ax,4.43,4.02,6.25,.86,"匹配对照仅用全图核；区域版加入局部统计")
+    fig,ax=frame("Global and regional statistics probe","Fit a multi-output kernel ridge regressor on frozen global and regional features.",
+                 "VAL · Clinical agreement 53.23%  /  RadGraph ER F1 34.02%",thumbs)
+    card(ax,2.48,5.02,2.71,1.36,"Frozen image encoder","512-D global vector per view\nplus a 4 × 4 region grid")
+    card(ax,5.66,5.02,3.18,1.36,"Regional statistics","Compute feature mean and SD\nper view and each quadrant")
+    card(ax,9.29,5.02,2.76,1.36,"Global and regional kernels","Blend using TRAIN centering\nand scale")
+    card(ax,12.48,5.02,2.69,1.36,"26 fitted scores","Positive and explicit-negative\nscores for each of 13 findings","output")
+    card(ax,4.43,4.02,6.25,.86,"Global-only control and global plus regional statistics")
     connect(ax,(5.19,5.69),(5.66,5.69))
     connect(ax,(8.84,5.69),(9.29,5.69))
     connect(ax,(12.05,5.69),(12.48,5.69))
     training(ax,[
-        ("TRAIN 原报告","用报告自动标注发现状态\n每张胸片对应其检查报告","target"),
-        ("26 个二元监督目标","每个发现分别标记\n是否阳性、是否明确阴性","target"),
-        ("核岭回归目标","拟合 26 个目标的平方误差\n加上正则项 λ","fit"),
-        ("直接解方程","$(K+\\lambda I)A=Y-\\bar{Y}$\n保存回归系数 A","fit"),
+        ("TRAIN reference reports","Derive finding states from\nthe paired report for each study","target"),
+        ("26 binary targets","Positive and explicit negative\nare separate target columns","target"),
+        ("Kernel ridge objective","Fit 26 squared-error targets\nwith regularization λ","fit"),
+        ("Solve directly","$(K+\\lambda I)A=Y-\\bar{Y}$\nSave regression coefficients A","fit"),
     ],prediction_x=11.24)
     save(fig,"04_regional_statistics_probe.png")
 

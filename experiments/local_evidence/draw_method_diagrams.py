@@ -4,7 +4,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib import font_manager
+
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 
@@ -19,14 +19,7 @@ STYLES = {
 
 
 def font():
-    native = Path("C:/Windows/Fonts/msyh.ttc")
-    if native.exists():
-        font_manager.fontManager.addfont(native)
-        return font_manager.FontProperties(fname=native).get_name()
-    for choice in ("Noto Sans CJK SC", "Microsoft YaHei", "SimHei"):
-        if choice in font_manager.get_font_names():
-            return choice
-    raise RuntimeError("A simplified Chinese font is required")
+    return "DejaVu Sans"
 
 
 def page(title, subtitle, footer):
@@ -79,60 +72,60 @@ def save(fig, file):
 
 
 def final_d():
-    fig, ax = page("原 Final D · 从两张胸片检索报告",
-                   "蓝色是冻结编码器与特征，绿色是训练的参数，橙色是评分或输出。",
-                   "主要评估比较首位报告与参考报告。候选的报告标签和图谱可预先索引。")
-    label(ax, .65, 7.20, "推理 · 图像路径")
+    fig, ax = page("Final Model D · Retrieve reports from two views",
+                   "Blue denotes frozen encoders or features, green denotes trained parameters, and orange denotes scoring.",
+                   "Evaluate the top eligible report against the reference. Report labels and graphs can be indexed in advance.")
+    label(ax, .65, 7.20, "Inference · Image path")
     image = chain(ax, .65, 5.72, 14.70, [
-        ("正位＋侧位胸片", "同一次检查的两张图", "input"),
-        ("冻结 BiomedCLIP", "两视图分别编码\n共用同一个编码器", "frozen"),
-        ("两个 512 维向量", "50:50 平均并归一化", "frozen"),
-        ("线性投影 W", "512×512，无偏置\n输出归一化", "learned"),
-        ("余弦相似度", "给全库候选打分\n返回 Top-K", "score"),
+        ("Frontal and lateral", "Two radiographs of one study", "input"),
+        ("Frozen BiomedCLIP", "Encode each view separately\nwith shared weights", "frozen"),
+        ("Two 512-D vectors", "Equal average, then normalize", "frozen"),
+        ("Linear projection W", "512 × 512, bias-free\nNormalize the output", "learned"),
+        ("Cosine similarity", "Score the gallery\nReturn top K", "score"),
     ])
-    label(ax, .65, 5.15, "推理 · 候选报告路径")
+    label(ax, .65, 5.15, "Inference · Report path")
     chain(ax, .65, 3.72, 10.2, [
-        ("图库已有报告", "Findings 和 Impression", "input"),
-        ("冻结文本编码器", "BiomedCLIP 文本端", "frozen"),
-        ("512 维报告向量", "一次编码，可离线缓存", "frozen"),
+        ("Existing reports", "Findings and Impression", "input"),
+        ("Frozen text encoder", "BiomedCLIP text tower", "frozen"),
+        ("512-D report vectors", "Encode once and cache", "frozen"),
     ], height=1.12)
     center = image[-1][0] + image[-1][2]/2
     ax.plot([10.85, center], [4.28,4.28], color="#597a90", lw=1.25)
     arrow(ax, (center,4.28), (center,5.72))
-    label(ax, .65, 3.13, "训练 · 只更新 W")
+    label(ax, .65, 3.13, "Training · Update W")
     chain(ax, .65, 1.22, 14.70, [
-        ("TRAIN 参考报告", "比较参考和多份候选", "input"),
-        ("语义＋13 类发现", "匹配加分，反转扣分\n构成软目标分布", "input"),
-        ("分布交叉熵", "拟合模型的候选概率", "score"),
-        ("反向传播", "梯度经相似度更新 W", "learned"),
+        ("TRAIN reference report", "Compare with eligible candidates", "input"),
+        ("Semantics and 13 findings", "Reward matches, penalize reversals\nBuild a soft target", "input"),
+        ("Cross-entropy", "Fit the candidate probabilities", "score"),
+        ("Backpropagation", "Cosine-score gradients update W", "learned"),
     ], height=1.45)
     save(fig, "01_final_d.png")
 
 
 def key_models():
-    fig, ax = page("四个关键版本 · 各自改了哪里",
-                   "都用 BiomedCLIP 编码胸片。候选得分可以来自图文余弦、报告标签或图谱。数字来自同一历史 TEST。",
-                   "每栏底部依次为临床一致性、RadGraph ER F1。临床目标 50%，图谱目标 35%。")
+    fig, ax = page("Four retrieval variants",
+                   "All use BiomedCLIP image features. Ranking can use image–text cosine, report labels, or report graphs.",
+                   "Each panel shows TEST clinical agreement and RadGraph ER F1. The targets were 50% and 35%.")
     layouts = [
-        (.65,4.25,"学习胸片间相似度","48.27%  /  34.15%",[
-            ("正位＋侧位", "两个 512 维拼接\nTRAIN PCA 到 192", "frozen"),
-            ("学习病例距离", "192 → 96 线性层\n报告临床＋图谱监督", "learned"),
-            ("115 例训练邻居", "按距离加权\n邻居报告票选候选", "score"),
+        (.65,4.25,"Learned image similarity","48.27%  /  34.15%",[
+            ("Two image views", "Concatenate 512-D vectors\nTRAIN PCA to 192-D", "frozen"),
+            ("Learn study distance", "192→96 projection\nClinical and graph targets", "learned"),
+            ("115 TRAIN neighbors", "Weight by distance\nVote for gallery reports", "score"),
         ]),
-        (8.16,4.25,"原图局部差值","46.96%  /  34.25%",[
-            ("原图多范围", "补边全图＋重叠四块\n保留原中心向量", "frozen"),
-            ("局部平均与差值", "左右、上下差异\n192＋112 维拼接", "input"),
-            ("训练病例投票", "304 → 96 维距离\n邻居票加少量 D 分", "score"),
+        (8.16,4.25,"Native region differences","46.96%  /  34.25%",[
+            ("Image scales", "Padded view and four tiles\nKeep center crop", "frozen"),
+            ("Means and differences", "Left–right and top–bottom\n192 + 112 dimensions", "input"),
+            ("TRAIN voting", "304→96 metric\nVotes plus a small D score", "score"),
         ]),
-        (.65,.93,"双视图临床共享表示","47.47%  /  34.86%",[
-            ("TRAIN 监督", "正侧位、报告向量\n临床标签和图谱", "input"),
-            ("学习共享坐标", "白化＋SVD\n得到 90 维共享方向", "learned"),
-            ("双图投影后平均", "共享特征 → 病例距离\n相似病例投票", "score"),
+        (.65,.93,"Shared clinical view space","47.47%  /  34.86%",[
+            ("TRAIN supervision", "Views and reports\nClinical labels and graphs", "input"),
+            ("Shared coordinates", "Whitening and SVD\n90 shared directions", "learned"),
+            ("Average both views", "Find nearby studies\nUse them to vote", "score"),
         ]),
-        (8.16,.93,"局部短语匹配","44.76%  /  34.71%",[
-            ("图像区域与短语", "32 个区域\n候选图谱短语", "frozen"),
-            ("训练区域匹配", "投影到共同 64 维\n累计对每项的支持", "learned"),
-            ("预测报告匹配", "图谱证据＋临床\n加 D 余弦分数", "score"),
+        (8.16,.93,"Local phrase matching","44.76%  /  34.71%",[
+            ("Regions and phrases", "32 regions\nCandidate graph phrases", "frozen"),
+            ("Train region matching", "Shared 64-D space\nPool supporting regions", "learned"),
+            ("Score report match", "Graph and finding evidence\nPlus D cosine", "score"),
         ]),
     ]
     for x, y, title, results, nodes in layouts:
@@ -145,29 +138,29 @@ def key_models():
 
 
 def image_evidence():
-    fig, ax = page("直接从图像与候选报告提取证据",
-                   "同样的胸片编码可以拿来比较句子、预测图谱实体，或者预测临床发现。",
-                   "末层注意力 LoRA 例外：只在最终视觉 block 的 Query 和 Value 加秩 8 更新。")
+    fig, ax = page("Evidence from images and candidate reports",
+                   "Image features can match sentences, predict graph entities, or predict clinical findings.",
+                   "Attention LoRA adds rank-8 updates to the query and value matrices in the final visual block.")
     rows = [
-        ("区域–句子匹配", [
-            ("区域与报告句子", "正位、侧位各池化 16 区域", "frozen"),
-            ("为每句找支持区域", "直接相似度或训练低秩投影", "learned"),
-            ("汇总为报告分数", "与原 D 的候选分数组合", "score"),
+        ("Region–text match", [
+            ("Regions and sentences", "Pool 16 regions per view", "frozen"),
+            ("Find supporting regions", "Use cosine or a learned projection", "learned"),
+            ("Aggregate report score", "Combine with the original D score", "score"),
         ]),
-        ("图元素预测", [
-            ("全部胸片或局部块", "双图向量，或全图＋区域", "frozen"),
-            ("估计元素及图谱大小", "岭回归或区域分类头", "learned"),
-            ("匹配候选图谱", "预计元素交集与图谱大小校正", "score"),
+        ("Graph element prediction", [
+            ("Global or local images", "Dual views or global and local features", "frozen"),
+            ("Predict graph elements", "Ridge regression or a regional head", "learned"),
+            ("Score candidate graphs", "Expected overlap with size adjustment", "score"),
         ]),
-        ("局部图谱短语", [
-            ("区域与带极性的短语", "文本端编码实体词组", "frozen"),
-            ("区域寻找短语证据", "可额外约束解剖短语同区", "learned"),
-            ("图谱与临床相容性", "加全图分数，按候选排名", "score"),
+        ("Local graph phrases", [
+            ("Regions and phrases", "Encode phrases with assertion status", "frozen"),
+            ("Locate phrase evidence", "Optionally align anatomy and finding", "learned"),
+            ("Combine evidence", "Add global cosine for ranking", "score"),
         ]),
-        ("临床发现证据", [
-            ("全图、区域或肯否提示", "另试区域均值和标准差", "frozen"),
-            ("为 13 类发现估计状态", "加权分类，或与邻居概率校准", "learned"),
-            ("奖励保留，惩罚反转", "与候选的自动标签比较", "score"),
+        ("Clinical finding evidence", [
+            ("Images, regions, or prompts", "Optionally use regional mean and SD", "frozen"),
+            ("Predict 13 finding states", "Classify or calibrate with neighbor scores", "learned"),
+            ("Reward agreement", "Compare with the candidates' labels", "score"),
         ]),
     ]
     for i, (title, nodes) in enumerate(rows):
@@ -178,58 +171,58 @@ def image_evidence():
 
 
 def neighbor_vote():
-    fig, ax = page("病例投票 · 先找相似胸片，再比较报告",
-                   "邻居库中的是 TRAIN 病例。返回的仍是候选图库中的一份报告。",
-                   "三种子集成在代码中可以平均相似度、预测概率或 logits，具体位置由对应实验固定。")
-    label(ax,.65,7.19,"训练 · 用报告监督两例胸片之间的距离")
+    fig, ax = page("Study voting · Find similar radiographs first",
+                   "The neighbor bank contains TRAIN studies. Neighbors vote for reports in the candidate gallery.",
+                   "Three-seed ensembles average similarities, finding probabilities, or logits as defined by each experiment.")
+    label(ax,.65,7.19,"Training · Learn distances using paired reports")
     chain(ax,.65,5.57,14.70,[
-        ("两例 TRAIN 胸片", "各自对应一份报告", "input"),
-        ("比较两份训练报告", "ER 重合、保留阳性\n显式反转扣分", "input"),
-        ("病例对的软目标", "希望同类证据靠得更近", "score"),
-        ("训练影像投影", "对比交叉熵更新权重", "learned"),
+        ("Two TRAIN studies", "Each has a paired report", "input"),
+        ("Compare the reports", "Reward ER and preservation\nPenalize explicit reversals", "input"),
+        ("Soft target for pairs", "Bring compatible studies closer", "score"),
+        ("Train image projection", "Update with contrastive cross-entropy", "learned"),
     ])
-    label(ax,.65,5.04,"推理 · 给候选报告投票")
+    label(ax,.65,5.04,"Inference · Vote for reports")
     chain(ax,.65,3.34,14.70,[
-        ("查询双图", "冻结 BiomedCLIP", "frozen"),
-        ("病例距离空间", "已学习的影像投影", "learned"),
-        ("相似 TRAIN 病例", "取近邻并将分数\n归一为投票权重", "input"),
-        ("近邻报告参与投票", "逐一比较候选的\n图谱和临床相容性", "score"),
-        ("候选排名", "累加每份候选得票\n返回首位", "score"),
+        ("Two query views", "Frozen BiomedCLIP", "frozen"),
+        ("Study distance space", "Learned image projection", "learned"),
+        ("Find TRAIN neighbors", "Normalize scores into\nvoting weights", "input"),
+        ("Score neighbor reports", "Compare candidate graphs\nand finding compatibility", "score"),
+        ("Rank candidates", "Sum the votes\nReturn the first report", "score"),
     ])
-    label(ax,.65,2.76,"实验改动落在流程的不同位置")
+    label(ax,.65,2.76,"Where variants change the process")
     for x,title,detail in [
-        (.65,"改影像输入","单视图掩码、原图裁剪、正侧位共享表示"),
-        (5.61,"改病例距离","冻结近邻、按发现度量、Problems 辅助监督"),
-        (10.57,"改投票或训练目标","核回归传播、让报告排序反传到影像投影"),
+        (.65,"Image features","View masking, native crops,\nor a shared view representation"),
+        (5.61,"Study distance","Frozen neighbors, finding-specific\nmetrics, or Problems supervision"),
+        (10.57,"Voting and objective","Kernel regression, or backpropagate\nthe report-ranking loss"),
     ]:
         panel(ax,x,1.22,4.78,1.13,title,detail)
     save(fig, "04_neighbor_vote.png")
 
 
 def rank_and_choose():
-    fig, ax = page("候选质量、临床筛选与最终选择",
-                   "这些方法的差异主要发生在有候选分数之后。",
-                   "训练选择器时可读取 TRAIN 参考报告，预测时使用图像和候选报告的证据。")
+    fig, ax = page("Candidate quality, filtering, and selection",
+                   "These methods change how candidate scores are combined and used.",
+                   "Fit on TRAIN references. At inference use the query image and candidate evidence.")
     methods = [
-        ("直接估计", [
-            ("图像与候选报告", "各有一组相似度特征", "frozen"),
-            ("核岭回归", "直接拟合图谱、阳性、阴性质量", "learned"),
-            ("组合成评分", "可叠加原 D 或图元素预测", "score"),
+        ("Direct quality estimation", [
+            ("Query and candidate", "Features for both modalities", "frozen"),
+            ("Kernel ridge regression", "Fit graph and polarity agreement", "learned"),
+            ("Combine scores", "Add D or predicted graph scores", "score"),
         ]),
-        ("约束和校准", [
-            ("基础分和预计证据", "候选图谱、临床保留和冲突", "input"),
-            ("背景或临床约束", "扣除普遍优势，或设临床门槛", "score"),
-            ("重排可用候选", "保留当前图像支持更强的结果", "score"),
+        ("Clinical filtering", [
+            ("Base score and evidence", "Graph, preservation, and conflict", "input"),
+            ("Apply constraints", "Subtract popularity or require support", "score"),
+            ("Rerank viable reports", "Favor stronger image evidence", "score"),
         ]),
-        ("学习候选分数", [
-            ("TRAIN 折外候选", "多个已有评分和报告标签", "input"),
-            ("小排序网络", "学排序概率，或估计五项质量", "learned"),
-            ("从候选中取最高", "图谱、保留与反转共同决定", "score"),
+        ("Learn candidate scores", [
+            ("Out-of-fold candidates", "Existing scores and report labels", "input"),
+            ("Small ranker", "Fit rank or five quality measures", "learned"),
+            ("Choose the top report", "Combine graphs and both polarities", "score"),
         ]),
-        ("分支与两两比较", [
-            ("各分支提出候选", "四分支各一份，或六来源各两份", "input"),
-            ("学分支效用或胜率", "多输出岭回归／两两逻辑回归", "learned"),
-            ("选择最后一份", "选效用最高分支或平均胜率最高", "score"),
+        ("Pairwise voting", [
+            ("Propose candidates", "One per branch or two per source", "input"),
+            ("Estimate utility or wins", "Ridge or pairwise logistic regression", "learned"),
+            ("Select the report", "Highest utility or average win rate", "score"),
         ]),
     ]
     for i,(name,nodes) in enumerate(methods):

@@ -1,10 +1,10 @@
-"""所有路径和超参数集中在这里；Notebook 也可以通过 Config(...) 覆盖。"""
+"""Project paths and hyperparameters, with overrides available through Config."""
 
 from dataclasses import dataclass
 from pathlib import Path
 
 
-# 路径相对 project 文件夹，移动整个项目或放到 Colab 后不需要改绝对路径。
+# Resolve defaults relative to the repository so the project can be moved.
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 
 
@@ -13,25 +13,24 @@ class Config:
     data_dir: Path = PROJECT_DIR / "dataset"
     output_dir: Path = PROJECT_DIR / "outputs" / "dual_view_retrieval"
     model_dir: Path = PROJECT_DIR / "models"
-    patient_map_csv: Path | None = None  # 如果有，CSV 必须包含 uid,patient_id。
-    # 当前下载的 CSV 只有 study uid，没有独立 patient ID。
-    # 默认要求可靠的患者映射；确认数据确为每位患者一个 study 后才可设 True。
-    # 此时输出会明确写 study-proxy，不能声称独立核实了 patient identity。
+    patient_map_csv: Path | None = None  # When supplied, the CSV must contain uid and patient_id.
+    # The distributed CSVs identify studies by UID. Prefer a verified patient map.
+    # Enable the study proxy with documented provenance. The audit labels this a study-level split.
     allow_study_proxy: bool = False
-    study_proxy_reason: str = ""  # 开启 proxy 时记录核实过的数据来源/一人一 study 依据。
+    study_proxy_reason: str = ""  # Document the dataset provenance supporting the study proxy.
     split_seed: int = 42
     val_fraction: float = 0.15
     test_fraction: float = 0.15
     model_repo: str = "microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224"
-    model_revision: str = "main"  # 首次提取后可替换为 features 中记录的实际 commit。
+    model_revision: str = "main"  # Pin this to the resolved commit from the first extraction if needed.
     context_length: int = 256
-    extract_batch_size: int = 4  # 编码器显存不足时先减到 2 或 1。
+    extract_batch_size: int = 4  # Reduce to 2 or 1 if the encoder runs out of GPU memory.
 
-    # 当前版本：14 V3 D_semantic。两个 BiomedCLIP 编码器冻结，仅训练 W。
-    # 以下值与保存的第 200 步 checkpoint 精确一致；重训请使用新的 run_name。
+    # Historical V3 D_semantic settings. Both BiomedCLIP encoders are frozen and only W is trained.
+    # These settings match its saved step-200 checkpoint. Use a new run_name for retraining.
     run_name: str = "semantic_fusion_v3/D_semantic_01_00"
     view: str = "dual"
-    train_samples: int | None = None  # 保留用于 checkpoint 身份校验；只支持全量 TRAIN。
+    train_samples: int | None = None  # Kept for checkpoint verification. Training uses all TRAIN studies.
     subset_seed: int = 42
     seed: int = 42
     learning_rate: float = 1e-4
@@ -39,10 +38,10 @@ class Config:
     train_batch_size: int = 64
     max_steps: int = 1000
     eval_every: int = 50
-    patience: int = 5  # 连续多少次 validation 检查未改善后停止。
+    patience: int = 5  # Stop after this many validation checks without improvement.
     temperature: float = 0.07
 
-    # D 使用正侧位等权平均；独立报告教师只用于语义训练目标及验证选模。
+    # D averages the two views. A separate report teacher supplies semantic training and selection scores.
     fusion_alpha: float = 0.5
     semantic_weight: float = 0.3011662863159199
     semantic_temperature: float = 0.06128100156217449
@@ -57,7 +56,7 @@ class Config:
     bertscore_num_layers: int = 10
     bertscore_batch_size: int = 4
 
-    # 只影响评估/展示，不参与优化。
+    # These settings affect evaluation and display.
     gallery_seed: int = 2026
     top_k: int = 5
     case_count: int = 10

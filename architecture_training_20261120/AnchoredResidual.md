@@ -1,29 +1,29 @@
 # AnchoredResidual
 
-## 依据与架构
+## Rationale and architecture
 
-从较强的临床 D 出发，把可学习变化限制在较窄的残差。 双图融合经过原来最佳的 W 并归一化。再加一个 512→64→512 GELU 残差的 0.5 倍，W 在这个阶段冻结。残差为零时精确复现原 D。 图像和文本编码器继续使用同一冻结 BiomedCLIP。可训练适配层参数 65,536。
+Start from clinical D and restrict the learned change to a narrow residual branch. Project the fused views through the selected frozen W and normalize. Add a 512→64→512 GELU residual scaled by 0.5. A zero residual reproduces the original D. The image and text encoders use the same frozen BiomedCLIP.Trainable adapter parameters: 65,536.
 
-## 超参数与训练
+## Hyperparameters and training
 
-全量 2,362 个 TRAIN 检查，AdamW，batch 64，搜索种子 42，复核种子 43、44、45，训练预算 1000 步。临床教师温度 0.25，目标先验校正指数 0.0。冻结参考 W 的 SHA-256 为 dc3eaf2223665262c240ef8acf2a8575b7fe790f1a2f0b96b75a296fe52d85dd。
+Use all 2,362 TRAIN studies, AdamW, batch size 64, search seed 42, confirmation seeds 43–45, and up to 1000 updates. Clinical teacher temperature is 0.25 and the target prior exponent is 0.0. Frozen reference W SHA-256 is dc3eaf2223665262c240ef8acf2a8575b7fe790f1a2f0b96b75a296fe52d85dd.
 
-选中的学习率为 0.0001080593215792354，衰减 0.00014238203224004674，最佳步 0。
+The selected learning rate is 0.0001080593215792354, weight decay is 0.00014238203224004674, and checkpoint is step 0.
 
-| 组合 | 学习率 | 衰减 | 附加目标 | 最佳步 | VAL 医学分数 | 首位报告占比 |
+| Trial | Learning rate | Weight decay | Additional objective | Selected step | VAL Clinical agreement | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 | 0.0001080593215792354 | 0.00014238203224004674 | 固定 | 0 | 0.5084 | 22.09% |
-| 1 | 0.00015056253242260755 | 0.00014238203224004674 | 固定 | 0 | 0.5084 | 22.09% |
-| 2 | 0.00029125602368012074 | 0.00014238203224004674 | 固定 | 0 | 0.5084 | 22.09% |
-| 3 | 0.0007221410071046632 | 0.00014238203224004674 | 固定 | 0 | 0.5084 | 22.09% |
-| 4 | 0.0028578120626463047 | 0.00014238203224004674 | 固定 | 0 | 0.5084 | 22.09% |
+| 0 | 0.0001080593215792354 | 0.00014238203224004674 | Fixed | 0 | 0.5084 | 22.09% |
+| 1 | 0.00015056253242260755 | 0.00014238203224004674 | Fixed | 0 | 0.5084 | 22.09% |
+| 2 | 0.00029125602368012074 | 0.00014238203224004674 | Fixed | 0 | 0.5084 | 22.09% |
+| 3 | 0.0007221410071046632 | 0.00014238203224004674 | Fixed | 0 | 0.5084 | 22.09% |
+| 4 | 0.0028578120626463047 | 0.00014238203224004674 | Fixed | 0 | 0.5084 | 22.09% |
 
-[完整 trial 表](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/anchor_bd44ceed02db/grid.csv) · [最佳 checkpoint](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/anchor_bd44ceed02db/AnchoredResidual/grid/0/best.pt)
+Local trial table (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/anchor_bd44ceed02db/grid.csv`) · Local selected checkpoint (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/anchor_bd44ceed02db/AnchoredResidual/grid/0/best.pt`)
 
-## VAL 结果
+## VAL results
 
-原始打分 β=0 的医学分数为 0.5084，三次复核均值 0.5084，RadGraph ER 0.3131，首位报告集中度 22.09%。本结构在最终比较表的首选打分设置 β=0，复核均值 0.5084，RadGraph ER 0.3131。
+With unadjusted scores (β=0), clinical agreement is 0.5084, the three-seed mean is 0.5084, RadGraph ER F1 is 0.3131, and the most frequent top-1 share is 22.09%. The preferred scoring setting is β=0, with mean confirmation score 0.5084 and RadGraph ER F1 0.3131.
 
-最佳 epoch 在第 0 步，等同于原临床 D。此分数不能计作新残差的提升。
+The selected checkpoint was step 0, which reproduces the original clinical D. The residual yields no measured gain here.
 
-[各结构全部 VAL 设置](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/final_candidates.csv) · [最终报告材料](FINAL_REPORT_RESULTS.md)
+Local VAL comparison settings (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/final_candidates.csv`) · [Final report results](FINAL_REPORT_RESULTS.md)

@@ -1,58 +1,58 @@
-# 保留 BiomedCLIP 的病例特异性报告检索实验
+# Case-specific retrieval with frozen BiomedCLIP
 
-2026 年 12 月 1 日
+2026-12-01
 
-## 结论
+## Findings
 
-**优先保留 Final D 的首位报告，再调整第 2–5 名。** 在 507 个历史 TEST 检查上，加入病例发现和报告多样性的排序，使 Top‑5 阳性覆盖从 **50.81% 升到 58.87%**，即 248 个参考阳性事件中的覆盖数从 **126** 增到 **146**。首位结果逐病例一致。五份报告中的明确极性翻转率也从 **4.69% 升到 5.14%**，因此增加的覆盖与额外候选中的矛盾需要一起看。
+**Keep Final D at rank 1 and diversify ranks 2–5.** On 507 historical TEST studies, finding-guided diversity increased top-five positive coverage from **50.81% to 58.87%**, covering 146 of 248 reference-positive events instead of 126. The first-ranked report was identical for every query. Explicit reversals across the five results also rose from **4.69% to 5.14%**.
 
-直接改变首位排序也有部分收益。按图像预测发现重排，TEST 的阳性保留从 **32.26% 升到 36.69%**，但阴性写成阳性从 **3.38% 升到 4.54%**，RadGraph ER 从 **0.3101 降到 0.3052**。临床综合分的配对区间跨零。整体保留原 Final D 作为首位检索模型。
+Reranking the first report by predicted findings increased positive preservation from **32.26% to 36.69%**, raised explicit negative-to-positive reversals from **3.38% to 4.54%**, and reduced RadGraph ER from **0.3101 to 0.3052**. The paired interval for the clinical agreement gain crosses zero. Final D retains the first rank.
 
-## 问题定位
+## Shortlist headroom
 
-在 507 个 VAL 检查中，原 D 的首位报告保留了 33.04% 的自动标注阳性发现。让事后筛选器查看原报告，在既有排序的 Top‑5 里选最好的一份，最多能保留 47.83%。Top‑10 和 Top‑20 的对应上限为 55.65% 和 68.26%。即使要求候选不增加明确正负翻转，Top‑5 和 Top‑20 的上限仍分别是 46.09% 和 66.96%。这些结果用参考报告计算，是候选集的事后上限。 [完整瓶颈诊断](diagnostics/val_shortlist_oracle.json)
+Final D preserves 33.04% of reference-positive events at rank 1 on 507 VAL studies. An oracle that reads the reference would reach 47.83% with the existing top five, 55.65% with the top ten, and 68.26% with the top 20. Requiring no extra explicit reversals reduces the top-five and top-20 ceilings to 46.09% and 66.96%, respectively. These are retrospective ceilings using query references. [Shortlist oracle results](diagnostics/val_shortlist_oracle.json)
 
-## 实际尝试
+## Methods
 
-| 方法 | 用到的信号 | 改动 |
+| Method | Evidence | Change |
 | --- | --- | --- |
-| 临床发现重排 | 从冻结 BiomedCLIP 的胸片向量预测各发现的可能性，候选报告用已有的 13 类自动标签 | 在原 D 的前 20 名里，奖励与该病例图像证据相符的明确发现 |
-| 候选特异性校准 | TRAIN 胸片对每份候选报告的相似度分布 | 在前 10 名中，调整对很多不同胸片都容易取得高分的报告 |
-| 多样性 Top‑5 | 原 D 的余弦分数和候选报告之间的文本向量相似度 | 保留第一名，从前 50 名选出其余四份，避免同文报告并减少内容重复 |
-| 发现引导 Top‑5 | 图像预测的阳性证据、候选报告的已知标签和文本向量 | 保留第一名，从前 50 名奖励还没有被覆盖的图像预测发现 |
-| 改训练目标 | 保留原临床软标签交叉熵，并比较阳性保留奖励、批内报告重复惩罚及两者组合 | 在实际 Final D 权重上继续训练原有的线性层，并使用同训练步数的原损失对照 |
+| Clinical finding reranking | A predictor trained on frozen image vectors and the candidates' 13 automatic labels | Reward agreement with the query image among D's top 20 eligible reports |
+| Candidate specificity calibration | Each candidate's similarity distribution across TRAIN images | Adjust the top ten scores for candidates that score highly for many queries |
+| Diverse top five | Final D cosine and pairwise text similarity | Keep the first report and select four more among the top 50 while reducing duplicate text and overlap |
+| Finding-guided top five | Predicted positives, candidate states, and text embeddings | Keep the first report and reward uncovered predicted findings when selecting four more among the top 50 |
+| Training objective variants | Original clinical soft targets, positive preservation reward, and batch repetition penalty | Continue training the original W and compare with an equal-step original-loss control |
 
-五种方法都使用原 BiomedCLIP 的冻结图像和文本编码器。预测发现使用从冻结图像向量学习的小型线性预测头。候选报告的标签可以在建库时计算，推理不读取查询病例的参考报告或标签。三折分组均在 TRAIN 内完成，超参数在进入 VAL 前确定。同组三折共比较了 115 个排序设置和 8 个继续训练设置，继续训练每组检查 125、350、750 步，锁定后用四个随机种子重训。排序方法在历史 TEST 使用相同的锁定配置和模型。 [排序锁](../../outputs/dual_view_retrieval/runs/finding_aware_20261130/ranking/selection.json) · [继续训练锁](../../outputs/dual_view_retrieval/runs/finding_aware_20261130/adapt/selection.json) · [TEST 协议](../../outputs/dual_view_retrieval/runs/finding_aware_20261130/test_protocol.json)
+All methods retain frozen BiomedCLIP image and text encoders. A small linear head predicts findings from frozen image vectors. Candidate labels are indexed in advance and inference uses the query image and gallery. Three grouped TRAIN folds select settings before VAL. The study compares 115 ranking configurations and eight continuation configurations at 125, 350, and 750 updates. Locked continuation settings train with four seeds. Historical TEST ranking uses the same frozen settings. Local ranking selection (`outputs/dual_view_retrieval/runs/finding_aware_20261130/ranking/selection.json`) · Local training selection (`outputs/dual_view_retrieval/runs/finding_aware_20261130/adapt/selection.json`) · Local TEST protocol (`outputs/dual_view_retrieval/runs/finding_aware_20261130/test_protocol.json`)
 
-## 同一历史 TEST 上的表现
+## Historical TEST comparison
 
-Top‑1 内容指标排除同组和同文报告。Top‑5 阳性覆盖表示五份报告中至少一份明确写到参考阳性发现的事件比例。Top‑5 翻转率以五份报告乘以参考报告中明确阳性或阴性的事件数为分母。单份首位占比越大，模型越经常把同一份报告排在第一位。
+Top-1 content metrics exclude same-group and identical-text candidates. Top-five positive coverage gives credit if at least one of the five reports preserves a reference-positive event. The list reversal rate divides explicit reversals by five times the number of known reference events. Top-1 concentration measures how many queries share the most frequent first-ranked report.
 
-| 方法 | Top‑1 临床分 ↑ | Top‑1 阳性保留 ↑ | Top‑1 阴性写成阳性 ↓ | Top‑5 阳性覆盖 ↑ | Top‑5 翻转率 ↓ | 最常见首位占比 ↓ | RadGraph ER ↑ | BERTScore ↑ |
+| Method | Top-1 clinical agreement ↑ | Top-1 positive preservation ↑ | Top-1 negative → positive ↓ | Top-five positive coverage ↑ | Top-five reversal rate ↓ | Most frequent top-1 share ↓ | RadGraph ER ↑ | BERTScore ↑ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 原 Final D | 0.4532 | 32.26% | 3.38% | 50.81% | 4.69% | 39.25% | 0.3101 | 0.9016 |
-| 临床发现重排 | 0.4651 | 36.69% | 4.54% | 53.23% | 4.61% | 38.07% | 0.3052 | 0.9005 |
-| 候选特异性校准 | 0.4588 | 34.68% | 3.38% | 53.23% | 4.77% | 32.94% | 0.2968 | 0.8987 |
-| 多样性 Top‑5 | 0.4532 | 32.26% | 3.38% | 56.45% | 4.93% | 39.25% | 0.3101 | 0.9016 |
-| 发现引导 Top‑5 | 0.4532 | 32.26% | 3.38% | 58.87% | 5.14% | 39.25% | 0.3101 | 0.9016 |
+| Final Model D | 0.4532 | 32.26% | 3.38% | 50.81% | 4.69% | 39.25% | 0.3101 | 0.9016 |
+| Clinical finding reranking | 0.4651 | 36.69% | 4.54% | 53.23% | 4.61% | 38.07% | 0.3052 | 0.9005 |
+| Candidate specificity calibration | 0.4588 | 34.68% | 3.38% | 53.23% | 4.77% | 32.94% | 0.2968 | 0.8987 |
+| Diverse top five | 0.4532 | 32.26% | 3.38% | 56.45% | 4.93% | 39.25% | 0.3101 | 0.9016 |
+| Finding-guided top five | 0.4532 | 32.26% | 3.38% | 58.87% | 5.14% | 39.25% | 0.3101 | 0.9016 |
 
-以病例分组配对抽样得到以下 95% 区间。区间描述固定权重和图库下的测试病例差异，未作多重比较校正。
+Paired 95% bootstrap intervals resample study groups with fixed weights and gallery. The intervals are unadjusted for multiple comparisons.
 
-- **发现引导 Top‑5** 的阳性覆盖增加 **8.06 个百分点**，区间 **[+4.74, +11.60]**。五份报告内的明确翻转增加 **0.45 个百分点**，区间 **[+0.26, +0.65]**。单纯按文本多样性选的版本覆盖增加 5.65 个百分点，翻转增加 0.24 个百分点。
-- **临床发现重排** 的首位阳性保留增加 **4.44 个百分点**，区间 **[+0.42, +8.49]**。首位临床分增加 0.0119，区间 **[−0.0155, +0.0411]**。该方案在 VAL 也提高阳性保留，同时增加了阴性变阳性。
-- **候选特异性校准** 让 TEST 最常出现的一份首位报告的占比从 39.25% 降到 32.94%，并将不同的首位报告从 40 份增到 53 份。RadGraph ER 从 0.3101 降到 0.2968，VAL 临床分也从 0.5084 降到 0.4771。
+- **Finding-guided top five** gains **8.06 percentage points** of positive coverage (CI **[+4.74, +11.60]**), with **0.45 points** more explicit reversals (CI **[+0.26, +0.65]**). Text diversity alone gains 5.65 coverage points and adds 0.24 reversal points.
+- **Clinical finding reranking** gains **4.44 percentage points** of first-ranked positive preservation (CI **[+0.42, +8.49]**). First-ranked clinical agreement rises by 0.0119 (CI **[−0.0155, +0.0411]**). VAL also gains positive preservation and has more negative-to-positive reversals.
+- **Candidate specificity calibration** reduces the most frequent first-ranked share from 39.25% to 32.94% and increases distinct first-ranked reports from 40 to 53. RadGraph ER falls from 0.3101 to 0.2968, and VAL clinical agreement falls from 0.5084 to 0.4771.
 
-继续训练方面，四种子均值中，阳性保留奖励在 VAL 的临床分为 0.4906，对照同训 350 步为 0.4901，原 D 为 0.5084。该方案的首位报告集中度为 42.21%，原 D 为 22.09%。重复惩罚能将继续训练 750 步的集中度从 29.78% 降到 25.00%，但临床分从 0.4948 降到 0.4777。相应权重作为训练实验保留。
+In the continuation experiment, the positive reward scores 0.4906 across four seeds on VAL, versus 0.4901 for a 350-update original-loss control and 0.5084 for Final D. The most frequent top-1 share is 42.21% versus 22.09% for Final D. A repetition penalty reduces concentration with 750 updates from 29.78% to 25.00%, while clinical agreement falls from 0.4948 to 0.4777.
 
-## 使用建议与局限
+## Interpretation
 
-对于同屏展示多个参考报告，保留首位并丰富后四名是这轮最实用的改进。单独显示一份报告时，原 Final D 的临床分、结构匹配与极性错误之间更均衡。Top‑5 覆盖是候选列表的指标，含同一项阳性和相反阴性的报告可以同时出现在列表里。此实验用自动标签比较历史 IU X-Ray 病例，报告之间的侧别、严重程度和临床可用性仍有待直接评估。
+For a multi-report display, retaining the first result and diversifying the other four increases coverage with a measured increase in reversals. For single-report retrieval, Final D balances clinical agreement, structural matching, and polarity errors in this comparison. List-level coverage can credit one report for a finding while another report in the list contradicts it. These automatic metrics use the historical IU X-Ray cohort. Laterality, severity, and clinical usefulness need separate evaluation.
 
-[VAL 完整结果](../../outputs/dual_view_retrieval/runs/finding_aware_20261130/val_all.csv) · [TEST 结果](../../outputs/dual_view_retrieval/runs/finding_aware_20261130/test_results.csv) · [配对区间](../../outputs/dual_view_retrieval/runs/finding_aware_20261130/test_paired.json) · [逐病例前五名](../../outputs/dual_view_retrieval/runs/finding_aware_20261130/test_rankings.csv)
+Local VAL results (`outputs/dual_view_retrieval/runs/finding_aware_20261130/val_all.csv`) · Local TEST results (`outputs/dual_view_retrieval/runs/finding_aware_20261130/test_results.csv`) · Local paired intervals (`outputs/dual_view_retrieval/runs/finding_aware_20261130/test_paired.json`) · Local per-query rankings (`outputs/dual_view_retrieval/runs/finding_aware_20261130/test_rankings.csv`)
 
-## 复现
+## Reproduction
 
-在项目 Conda 环境和仓库根目录运行以下命令。
+Run these commands from the repository root with the project Conda environment active and the required local artifacts available.
 
 ```text
 python experiments/finding_aware_retrieval/adapt.py

@@ -1,29 +1,29 @@
 # CenteredResidual
 
-## 依据与架构
+## Rationale and architecture
 
-检验抑制共同方向和热门候选能否缓解首位报告集中。 等权融合向量 x → x + 512→128→512 GELU 残差 → 归一化。残差输出层从零开始。 图像和文本编码器继续使用同一冻结 BiomedCLIP。可训练适配层参数 131,072。
+Test whether suppressing shared directions and frequently retrieved candidates reduces first-rank concentration. Add a 512→128→512 GELU residual to the equally fused vector x and normalize. The residual output layer starts at zero. The image and text encoders use the same frozen BiomedCLIP.Trainable adapter parameters: 131,072.
 
-## 超参数与训练
+## Hyperparameters and training
 
-全量 2,362 个 TRAIN 检查，AdamW，batch 64，搜索种子 42，复核种子 43、44、45，训练预算 1000 步。两视图和报告使用 TRAIN 均值去中心化强度 0.65。对每行训练目标分布按候选先验的 0.0 次方倒数重加权并归一化。原临床权重 λ=0.905236426601243。
+Use all 2,362 TRAIN studies, AdamW, batch size 64, search seed 42, confirmation seeds 43–45, and up to 1000 updates. Center both views and report embeddings using TRAIN means scaled by 0.65. Reweight each target distribution by the inverse candidate prior to the power 0.0 and renormalize. The clinical weight is λ=0.905236426601243.
 
-选中的学习率为 0.00029125602368012074，衰减 0.00014238203224004674，最佳步 500。
+The selected learning rate is 0.00029125602368012074, weight decay is 0.00014238203224004674, and checkpoint is step 500.
 
-| 组合 | 学习率 | 衰减 | 附加目标 | 最佳步 | VAL 医学分数 | 首位报告占比 |
+| Trial | Learning rate | Weight decay | Additional objective | Selected step | VAL Clinical agreement | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 | 0.0001080593215792354 | 0.00014238203224004674 | 固定 | 50 | 0.3154 | 4.14% |
-| 1 | 0.00015056253242260755 | 0.00014238203224004674 | 固定 | 950 | 0.4775 | 54.83% |
-| 2 | 0.00029125602368012074 | 0.00014238203224004674 | 固定 | 500 | 0.4940 | 39.64% |
-| 3 | 0.0007221410071046632 | 0.00014238203224004674 | 固定 | 150 | 0.4718 | 29.78% |
-| 4 | 0.0028578120626463047 | 0.00014238203224004674 | 固定 | 350 | 0.4865 | 50.69% |
+| 0 | 0.0001080593215792354 | 0.00014238203224004674 | Fixed | 50 | 0.3154 | 4.14% |
+| 1 | 0.00015056253242260755 | 0.00014238203224004674 | Fixed | 950 | 0.4775 | 54.83% |
+| 2 | 0.00029125602368012074 | 0.00014238203224004674 | Fixed | 500 | 0.4940 | 39.64% |
+| 3 | 0.0007221410071046632 | 0.00014238203224004674 | Fixed | 150 | 0.4718 | 29.78% |
+| 4 | 0.0028578120626463047 | 0.00014238203224004674 | Fixed | 350 | 0.4865 | 50.69% |
 
-[完整 trial 表](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/grid.csv) · [最佳 checkpoint](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/CenteredResidual/grid/2/best.pt)
+Local trial table (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/grid.csv`) · Local selected checkpoint (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/CenteredResidual/grid/2/best.pt`)
 
-## VAL 结果
+## VAL results
 
-原始打分 β=0 的医学分数为 0.4940，三次复核均值 0.4799，RadGraph ER 0.3065，首位报告集中度 39.64%。本结构在最终比较表的首选打分设置 β=0，复核均值 0.4799，RadGraph ER 0.3065。
+With unadjusted scores (β=0), clinical agreement is 0.4940, the three-seed mean is 0.4799, RadGraph ER F1 is 0.3065, and the most frequent top-1 share is 39.64%. The preferred scoring setting is β=0, with mean confirmation score 0.4799 and RadGraph ER F1 0.3065.
 
-保留为 VAL 对照。最终选择还要求医学分数、RadGraph 和集中度同时满足门槛。
+Retain this method as a VAL comparison. Overall selection also requires meeting the clinical, RadGraph, and concentration thresholds.
 
-[各结构全部 VAL 设置](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/final_candidates.csv) · [最终报告材料](FINAL_REPORT_RESULTS.md)
+Local VAL comparison settings (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/final_candidates.csv`) · [Final report results](FINAL_REPORT_RESULTS.md)

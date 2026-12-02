@@ -1,39 +1,39 @@
 # Residual
 
-## 依据与架构
+## Rationale and architecture
 
-给相同输入增加小幅非线性修正，保留原 BiomedCLIP 向量作为起点。 等权融合向量 x → x + 512→128→512 GELU 残差 → 归一化。残差输出层从零开始。 图像和文本编码器继续使用同一冻结 BiomedCLIP。可训练适配层参数 131,072。
+Learn a small nonlinear correction on top of the original BiomedCLIP representation. Add a 512→128→512 GELU residual to the equally fused vector x and normalize. The residual output layer starts at zero. The image and text encoders use the same frozen BiomedCLIP.Trainable adapter parameters: 131,072.
 
-## 超参数与训练
+## Hyperparameters and training
 
-全量 2,362 个 TRAIN 检查，AdamW，batch 64，搜索种子 42，复核种子 43、44、45，训练预算 1000 步。训练临床权重 λ=0.905236426601243。
+Use all 2,362 TRAIN studies, AdamW, batch size 64, search seed 42, confirmation seeds 43–45, and up to 1000 updates. Clinical weight is λ=0.905236426601243.
 
-选中的学习率为 0.0028578120626463047，衰减 5.123065034532936e-05，最佳步 200。
+The selected learning rate is 0.0028578120626463047, weight decay is 5.123065034532936e-05, and checkpoint is step 200.
 
-| 组合 | 学习率 | 衰减 | 附加目标 | 最佳步 | VAL 医学分数 | 首位报告占比 |
+| Trial | Learning rate | Weight decay | Additional objective | Selected step | VAL Clinical agreement | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
-| grid/0_0 | 0.0001080593215792354 | 5.123065034532936e-05 | 固定 | 800 | 0.4580 | 34.91% |
-| grid/0_1 | 0.0001080593215792354 | 0.00014238203224004674 | 固定 | 800 | 0.4580 | 34.91% |
-| grid/0_2 | 0.0001080593215792354 | 0.00018776589908254914 | 固定 | 800 | 0.4580 | 34.91% |
-| grid/1_0 | 0.00015056253242260755 | 5.123065034532936e-05 | 固定 | 950 | 0.4854 | 32.94% |
-| grid/1_1 | 0.00015056253242260755 | 0.00014238203224004674 | 固定 | 950 | 0.4854 | 32.94% |
-| grid/1_2 | 0.00015056253242260755 | 0.00018776589908254914 | 固定 | 950 | 0.4854 | 32.94% |
-| grid/2_0 | 0.00029125602368012074 | 5.123065034532936e-05 | 固定 | 500 | 0.4854 | 35.70% |
-| grid/2_1 | 0.00029125602368012074 | 0.00014238203224004674 | 固定 | 500 | 0.4854 | 35.70% |
-| grid/2_2 | 0.00029125602368012074 | 0.00018776589908254914 | 固定 | 500 | 0.4854 | 35.70% |
-| grid/3_0 | 0.0007221410071046632 | 5.123065034532936e-05 | 固定 | 150 | 0.4699 | 26.23% |
-| grid/3_1 | 0.0007221410071046632 | 0.00014238203224004674 | 固定 | 150 | 0.4699 | 26.23% |
-| grid/3_2 | 0.0007221410071046632 | 0.00018776589908254914 | 固定 | 150 | 0.4699 | 26.23% |
-| grid/4_0 | 0.0028578120626463047 | 5.123065034532936e-05 | 固定 | 200 | 0.5041 | 44.18% |
-| grid/4_1 | 0.0028578120626463047 | 0.00014238203224004674 | 固定 | 200 | 0.5041 | 43.98% |
-| grid/4_2 | 0.0028578120626463047 | 0.00018776589908254914 | 固定 | 200 | 0.5041 | 43.98% |
+| grid/0_0 | 0.0001080593215792354 | 5.123065034532936e-05 | Fixed | 800 | 0.4580 | 34.91% |
+| grid/0_1 | 0.0001080593215792354 | 0.00014238203224004674 | Fixed | 800 | 0.4580 | 34.91% |
+| grid/0_2 | 0.0001080593215792354 | 0.00018776589908254914 | Fixed | 800 | 0.4580 | 34.91% |
+| grid/1_0 | 0.00015056253242260755 | 5.123065034532936e-05 | Fixed | 950 | 0.4854 | 32.94% |
+| grid/1_1 | 0.00015056253242260755 | 0.00014238203224004674 | Fixed | 950 | 0.4854 | 32.94% |
+| grid/1_2 | 0.00015056253242260755 | 0.00018776589908254914 | Fixed | 950 | 0.4854 | 32.94% |
+| grid/2_0 | 0.00029125602368012074 | 5.123065034532936e-05 | Fixed | 500 | 0.4854 | 35.70% |
+| grid/2_1 | 0.00029125602368012074 | 0.00014238203224004674 | Fixed | 500 | 0.4854 | 35.70% |
+| grid/2_2 | 0.00029125602368012074 | 0.00018776589908254914 | Fixed | 500 | 0.4854 | 35.70% |
+| grid/3_0 | 0.0007221410071046632 | 5.123065034532936e-05 | Fixed | 150 | 0.4699 | 26.23% |
+| grid/3_1 | 0.0007221410071046632 | 0.00014238203224004674 | Fixed | 150 | 0.4699 | 26.23% |
+| grid/3_2 | 0.0007221410071046632 | 0.00018776589908254914 | Fixed | 150 | 0.4699 | 26.23% |
+| grid/4_0 | 0.0028578120626463047 | 5.123065034532936e-05 | Fixed | 200 | 0.5041 | 44.18% |
+| grid/4_1 | 0.0028578120626463047 | 0.00014238203224004674 | Fixed | 200 | 0.5041 | 43.98% |
+| grid/4_2 | 0.0028578120626463047 | 0.00018776589908254914 | Fixed | 200 | 0.5041 | 43.98% |
 
-[完整 trial 表](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/grid.csv) · [最佳 checkpoint](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/Residual/grid/4_0/best.pt)
+Local trial table (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/grid.csv`) · Local selected checkpoint (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/Residual/grid/4_0/best.pt`)
 
-## VAL 结果
+## VAL results
 
-原始打分 β=0 的医学分数为 0.5041，三次复核均值 0.4936，RadGraph ER 0.3169，首位报告集中度 44.18%。本结构在最终比较表的首选打分设置 β=0，复核均值 0.4936，RadGraph ER 0.3169。
+With unadjusted scores (β=0), clinical agreement is 0.5041, the three-seed mean is 0.4936, RadGraph ER F1 is 0.3169, and the most frequent top-1 share is 44.18%. The preferred scoring setting is β=0, with mean confirmation score 0.4936 and RadGraph ER F1 0.3169.
 
-保留为 VAL 对照。最终选择还要求医学分数、RadGraph 和集中度同时满足门槛。
+Retain this method as a VAL comparison. Overall selection also requires meeting the clinical, RadGraph, and concentration thresholds.
 
-[各结构全部 VAL 设置](../outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/final_candidates.csv) · [最终报告材料](FINAL_REPORT_RESULTS.md)
+Local VAL comparison settings (`outputs/dual_view_retrieval/runs/arch_7d140f9ace32/refine_1cb1e9a1bd54/rank_9d7ec27ccbd1/final_candidates.csv`) · [Final report results](FINAL_REPORT_RESULTS.md)

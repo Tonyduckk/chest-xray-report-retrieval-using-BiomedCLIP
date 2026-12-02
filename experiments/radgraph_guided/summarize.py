@@ -21,7 +21,7 @@ from retrieval.report_evaluation import _load_labels
 
 HERE = Path(__file__).resolve().parent
 METHODS = ["final_d","matched_control","radgraph","radgraph_with_polarity"]
-NAMES = ["原 Final D","同样多训 200 步","RadGraph 辅助","RadGraph + 额外极性惩罚"]
+NAMES = ["Original Final D","Original loss, 200 more updates","RadGraph auxiliary loss","RadGraph plus polarity penalty"]
 
 
 def link(label,path):
@@ -102,10 +102,10 @@ def graph(values):
     plt.close(fig)
 
 
-def main():
+def main(notebook_path=ROOT/"Chest_Xray_Retrieval.ipynb"):
     protocol = json.loads(read_json(RUN/"protocol.json"))
-    if protocol["main_notebook_sha256"] != file_digest(ROOT/"Chest_Xray_Retrieval.ipynb"):
-        raise ValueError("Main notebook differs from the pre-run file")
+    if protocol["main_notebook_sha256"] != file_digest(notebook_path):
+        raise ValueError("Use the original notebook recorded in the run protocol to rebuild this report")
     all_seeds = pd.read_csv(RUN/"val_all_seeds.csv")
     values = pd.read_csv(RUN/"val_seed_means.csv").set_index("method")
     lock = json.loads(read_json(RUN/"selection.json"))
@@ -127,7 +127,7 @@ def main():
     probe = selected.set_index("method")
     boot = []
     for method,label in zip(METHODS[2:],NAMES[2:]):
-        for metric,metric_name in [("RadGraph_ER_F1","RadGraph ER F1"),("clinical","13 类临床一致性")]:
+        for metric,metric_name in [("RadGraph_ER_F1","RadGraph ER F1"),("clinical","13-finding clinical agreement")]:
             delta=probe.loc[method,metric]-probe.loc["final_d",metric]
             low,high=intervals[method]["vs_final_d"][metric]
             boot.append([label,metric_name,f"{delta:+.4f}",f"[{low:+.4f}, {high:+.4f}]"])
@@ -145,75 +145,75 @@ def main():
     same_baseline = inspect_data.loc["final_d","uid"] == most["uid"]
     base_count = int(inspect_data.loc["final_d","count"])
     if same_baseline:
-        mode_note=(f"种子 42 下，两者最常返回的候选都是 UID {most['uid']}，"
-                   f"以 “No acute cardiopulmonary abnormality” 开头。RadGraph 辅助把这份报告排在 "
-                   f"{most['count']}／507 个病例的首位，原 D 为 {base_count}／507。")
+        mode_note=(f"With seed 42, both methods returned the same report most often. "
+                   f"RadGraph guidance ranked it first for "
+                   f"{most['count']}/507 queries, compared with {base_count}/507 for Original D.")
     else:
-        mode_note=(f"种子 42 下，RadGraph 辅助最常返回的报告出现在 {most['count']}／507 个病例的首位。"
-                   f"原 D 最常返回的一份报告出现在 {base_count}／507 个病例的首位。")
-    headers=["方法","RadGraph ER F1 ↑","RadGraph Complete F1 ↑","BERTScore F1 ↑","临床分 ↑","阳性保留 ↑",
-             "阴性保留 ↑","阳性→明确阴性 ↓","阴性→阳性 ↓","UID R@5 ↑","最常见首位占比 ↓"]
+        mode_note=(f"With seed 42, the most common RadGraph-guided result was first for {most['count']}/507 queries. "
+                   f"The most common Original D result was first for {base_count}/507.")
+    headers=["Method","RadGraph ER F1 ↑","RadGraph Complete F1 ↑","BERTScore F1 ↑","Clinical agreement ↑","Positive preservation ↑",
+             "Explicit-negative preservation ↑","Positive → explicit negative ↓","Explicit negative → positive ↓","UID R@5 ↑","Most frequent top-1 share ↓"]
     report=[
-        "# RadGraph 监督对 Final D 的影响",
+        "# Effect of RadGraph supervision on Final D",
         "",
-        f"在 507 个验证病例上，RadGraph 辅助把 Top‑1 RadGraph ER F1 从 **{baseline.RadGraph_ER_F1:.4f}** 提高到 **{direct.RadGraph_ER_F1:.4f}**，"
-        f"同时把 13 类临床一致性从 **{baseline.clinical:.4f}** 降到 **{direct.clinical:.4f}**。"
-        f"阳性保留率下降，首位报告也更集中。额外加极性惩罚后，临床分回升到 **{extra.clinical:.4f}**，仍低于原 D。",
+        f"On 507 validation studies, RadGraph guidance raised top-1 RadGraph ER F1 from **{baseline.RadGraph_ER_F1:.4f}** to **{direct.RadGraph_ER_F1:.4f}** "
+        f"while clinical agreement across 13 findings fell from **{baseline.clinical:.4f}** to **{direct.clinical:.4f}**. "
+        f"Positive preservation fell and first-ranked reports became more concentrated. The polarity penalty partially recovered clinical agreement to **{extra.clinical:.4f}**.",
         "",
-        "## 架构和训练",
+        "## Architecture and training",
         "",
-        "从冻结的 Final D 权重起步，保留两幅胸片的 50／50 融合、冻结的 BiomedCLIP 双编码器和 512 × 512 线性投影。"
-        "保留原有的全候选软目标交叉熵。每批额外在模型当时排得最高的 K 份合格报告中，"
-        "以固定的 RadGraph ER 分数构造软目标，计算第二个交叉熵。额外极性惩罚版本对含任一明确相反标签的候选再扣 0.25。"
-        "两个分布都在其对应的候选上归一化。辅助项使用 0.10 的目标温度，学生温度为 0.07。"
-        "Top‑K 的索引和目标分数固定，候选余弦分数参与反向传播，AdamW 只更新 W。",
+        "Initialize from Final D and retain equal-weight dual views, frozen BiomedCLIP, and a 512 × 512 linear projection. "
+        "Keep the original full-candidate soft-target cross-entropy. For each batch, select the model's K highest-scoring eligible reports and "
+        "use their fixed RadGraph ER scores to build a second target distribution. The polarity variant applies an extra 0.25 penalty when a candidate has any explicit reversal. "
+        "Both targets normalize within their respective candidate sets. The auxiliary target temperature is 0.10 and the student temperature is 0.07. "
+        "Top-K indices and target scores remain fixed while gradients flow through cosine scores to W, which AdamW updates.",
         "",
-        "RadGraph‑XL 在本地标注了 2,362 个 TRAIN 检查的 1,944 份不同文本。"
-        "训练候选按规范化文本去重，对每个查询排除同组和同文候选。批量计算的 ER 与官方评分函数核对了 3,944 个报告对。"
-        "同分的辅助目标给该查询零辅助权重。 [RadGraph‑XL](https://physionet.org/content/radgraph-xl/1.0.0/)",
+        "Local RadGraph-XL annotated 1,944 distinct reports from 2,362 TRAIN studies. "
+        "Deduplicate by normalized text and exclude same-group or identical-text candidates. The batched ER scorer was checked against the official scorer on 3,944 pairs. "
+        "A tied auxiliary target contributes zero auxiliary weight. [RadGraph-XL](https://physionet.org/content/radgraph-xl/1.0.0/)",
         "",
-        "完整的候选数、辅助权重和训练步数先在 TRAIN 内按数据组及规范化文本做三折选择。"
-        "每折用该折训练数据重建初始 W，再继续训练，以免把原 W 已看过的病例用于折内选参。"
-        "三折比较 12 个辅助设置及同条件对照，并检查了 75、200、450 步。"
-        "设置锁定后，从同一份原始 D 权重用全量 TRAIN 和四个种子重训。"
-        "对照沿用原损失，使用相同的学习率、批次顺序和额外步数。",
+        "Choose the shortlist size, auxiliary weight, and training step using three folds within TRAIN, grouping by study group and normalized text. "
+        "Rebuild the starting W on each fold's training studies before continuation so that its validation cases are held out. "
+        "Compare 12 auxiliary settings and matched controls at 75, 200, and 450 updates. "
+        "After locking the settings, train four seeds on all TRAIN studies from the original D. "
+        "The continued-training control keeps the original loss and matches the learning rate, batch order, and number of updates.",
         "",
-        markdown_table(["方法","K","辅助项权重","继续训练步数"],checks),
+        markdown_table(["Method","K","Auxiliary weight","Additional updates"],checks),
         "",
-        "## 507 个 VAL 病例的表现",
+        "## VAL results on 507 studies",
         "",
-        "原 Final D 为部署权重的单次测量，其余行是四个配对种子的均值。Top‑1 指标排除同组和同文候选。"
-        "整库 UID Recall@5 保留原报告作为候选。验证集在项目中已使用多次。",
+        "Original Final D is a single deployed checkpoint. The other rows average four paired seeds. Top-1 metrics exclude same-group and identical-text reports. "
+        "Full-gallery UID Recall@5 includes the original candidate. The validation split has been reused within the project.",
         "",
         markdown_table(headers,rows),
         "",
-        "### 同一随机种子 42 的配对差值",
+        "### Paired differences for seed 42",
         "",
-        "下表是新模型减原 Final D。区间由 6,000 次按数据组重抽样得到，条件为固定的验证报告库和已保存权重。"
-        "RadGraph ER 同时用于这次的训练和评价，Complete F1 使用更严格的实体与关系匹配，两个分数共享自动图标注。",
+        "Each difference is the variant minus Original Final D. Intervals use 6,000 paired study-group resamples with the gallery and checkpoints fixed. "
+        "RadGraph ER supplies training supervision and an evaluation metric. Complete F1 uses stricter matching on the same automatic graph annotations.",
         "",
-        markdown_table(["方法","指标","差值","配对 95% 区间"],boot),
+        markdown_table(["Method","Metric","Difference","Paired 95% CI"],boot),
         "",
-        "### 结果集中在哪些病例",
+        "### Performance by reference-positive subgroup",
         "",
-        "下面按参考报告有无至少一个自动标为阳性的发现分组。VAL 有 158 个病例带阳性标签，349 个无阳性标签。",
+        "Group queries by whether their reference has at least one automatically labeled positive finding. VAL has 158 cases with a positive and 349 without one.",
         "",
-        markdown_table(["方法","有阳性组 ER","无阳性组 ER","有阳性组最常见报告占比","无阳性组最常见报告占比"],subgroup_table),
+        markdown_table(["Method","ER with positives","ER without positives","Top-1 share with positives","Top-1 share without positives"],subgroup_table),
         "",
         mode_note,
         "",
-        "这轮实验说明，直接优化图匹配可以提高图指标和少量语义分数，同时可能让模型偏向常见模板。"
-        "正负翻转的两个方向并未一起改善，且阳性发现保留下降。按照项目同时看语义与医学判断的目标，"
-        "实验结果支持继续使用原 D。此次仅在历史 VAL 做比较，部署权重和主 Notebook 经校验一致，历史 TEST 结果沿用既有评估。",
+        "Direct graph supervision improved ER and slightly improved some text scores, while retrieval concentrated more on common report templates. "
+        "Positive preservation declined and the two reversal rates did not improve together. The project therefore retained Original D. "
+        "This comparison uses historical VAL, the original deployment checkpoint, and existing TEST evidence.",
         "",
-        link("四种子逐项指标",RUN/"val_all_seeds.csv")+" · "+
-        link("阈值与配置搜索",RUN/"inner_selection.csv")+" · "+
-        link("配对分析",RUN/"val_paired_intervals.json")+" · "+
-        link("训练好的 W",RUN/"checkpoints"),
+        link("Local four-seed results",RUN/"val_all_seeds.csv")+" · "+
+        link("Local configuration search",RUN/"inner_selection.csv")+" · "+
+        link("Local paired comparison",RUN/"val_paired_intervals.json")+" · "+
+        link("Local trained projections",RUN/"checkpoints"),
         "",
-        "## 复现",
+        "## Reproduction",
         "",
-        "在项目目录、原 Conda 环境下运行。RadGraph 标注使用本地缓存，运行程序会另存训练结果。",
+        "Run the commands from the repository root in the project Conda environment. RadGraph annotations are cached locally and the experiment writes a separate run directory.",
         "",
         "```text",
         "python experiments/radgraph_guided/prepare_graphs.py",

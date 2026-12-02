@@ -14,10 +14,10 @@ from retrieval.utils import file_hash
 from search import fit, frozen_weights, get_bank, grouped_folds, initialize, save_table
 
 
-TITLES={"gentle_axes":"降低临床方向对整库排序的影响",
-        "shortlist_axes":"仅在语义最相近的候选中按临床方向重排",
-        "bounded_axes":"限制临床分数对原始余弦分数的改变量",
-        "seed_soup":"平均三个独立种子训练出的线性权重"}
+TITLES={"gentle_axes":"Reduced influence of learned clinical projections",
+        "shortlist_axes":"Clinical reranking within a semantic shortlist",
+        "bounded_axes":"Clipped clinical score adjustment",
+        "seed_soup":"Average of three independently trained linear projections"}
 EXTRA=OUT/"tradeoff"
 SOUP_OFFSETS=(0,100,200)
 

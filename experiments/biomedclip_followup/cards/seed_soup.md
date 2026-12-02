@@ -1,38 +1,38 @@
-# 平均三个独立种子训练出的线性权重
+# Average of three independently trained linear projections
 
-实验名为 `seed_soup`。所用基础模型为 BiomedCLIP ViT-B/16 + PubMedBERT，图像输入为成对正位及侧位胸片。
+Experiment `seed_soup` uses BiomedCLIP ViT-B/16 and PubMedBERT with paired frontal and lateral radiographs.
 
-## 架构与训练
+## Architecture and training
 
-将相同训练配置、三个独立种子得到的同结构线性 W 取算术平均，推理只需一个 W。每个复核种子使用自身以及加 100、200 的两个独立训练种子。
+Average three linear W matrices trained with the same settings at independent seeds. Each confirmation uses its seed and two additional seeds offset by 100 and 200. Inference uses the averaged W.
 
-训练包含 2,362 个检查。最终训练步数为 950，批大小为 64。基础线性头使用 AdamW，默认学习率为 0.000150562532，默认权重衰减为 5.12306503e-05。下表的设置可覆盖这些默认值。
+Training uses 2,362 studies, 950 updates, and batches of 64. The base linear head uses AdamW with default learning rate 0.000150562532 and default weight decay 5.12306503e-05. The selected configuration can override these defaults.
 
-训练以全文语义与 13 类报告判断的一致性构建软目标。不同方法如何修改该目标、特征或排序记录如下。
+The soft training targets combine full-report semantics and agreement across 13 findings.
 
-| TRAIN 选中参数 | 值 |
+| TRAIN-selected parameter | Value |
 | --- | --- |
 | id | t28 |
 | family | seed_soup |
 | base | polarity_cost |
-| 继承的完整基础配置 | {"spec": {"family": "polarity_cost", "id": "polarity_cost_1", "clinical_temp": 0.17, "flip_cost": 1.4}, "step": 950} |
+| Inherited base configuration | {"spec": {"family": "polarity_cost", "id": "polarity_cost_1", "clinical_temp": 0.17, "flip_cost": 1.4}, "step": 950} |
 
-## 三折 TRAIN 内比较
+## Three-fold comparison within TRAIN
 
-| 配置 | 超参数 | 步数 | 临床分 | 阳性保留 | 教师余弦 | 最常见首位占比 |
+| Configuration | Hyperparameters | Updates | Clinical agreement | Positive preservation | Teacher cosine | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
 | t14 | base=control | 950 | 0.4278 | 28.0% | 0.9542 | 34.2% |
 | t28 | base=polarity_cost | 950 | 0.4489 | 33.0% | 0.9530 | 28.5% |
 
-## 507 个 VAL 检查
+## VAL results on 507 studies
 
-| 种子 | 临床分 | 阳性保留 | 明确阴性保留 | RadGraph ER F1 | BERTScore F1 | 最常见首位占比 | 整库 UID R@5 |
+| Seed | Clinical agreement | Positive preservation | Explicit-negative preservation | RadGraph ER F1 | BERTScore F1 | Most frequent top-1 share | Full-gallery UID R@5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 42 | 0.5087 | 37.0% | 82.6% | 0.2953 | 0.9015 | 38.7% | 4.3% |
 | 43 | 0.4908 | 34.3% | 82.7% | 0.2936 | 0.9009 | 30.6% | 3.9% |
 | 44 | 0.4956 | 34.3% | 83.2% | 0.2960 | 0.9014 | 35.9% | 4.1% |
 | 45 | 0.4997 | 34.3% | 83.0% | 0.2966 | 0.9013 | 36.9% | 4.1% |
 
-四种子临床分均值为 **0.4987 ± 0.0076**，± 为样本标准差。
+Clinical agreement across four seeds is **0.4987 ± 0.0076** (mean ± sample standard deviation).
 
-[全部四份权重和训练集统计量](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/tradeoff/models/seed_soup) · [逐病例首位报告和分数](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/seed_soup__42_report_scores.csv)
+Local checkpoints and TRAIN statistics (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/tradeoff/models/seed_soup`) · Local per-query report scores (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/seed_soup__42_report_scores.csv`)

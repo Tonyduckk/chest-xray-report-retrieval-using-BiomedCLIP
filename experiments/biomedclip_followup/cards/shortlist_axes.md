@@ -1,16 +1,16 @@
-# 仅在语义最相近的候选中按临床方向重排
+# Clinical reranking within a semantic shortlist
 
-实验名为 `shortlist_axes`。所用基础模型为 BiomedCLIP ViT-B/16 + PubMedBERT，图像输入为成对正位及侧位胸片。
+Experiment `shortlist_axes` uses BiomedCLIP ViT-B/16 and PubMedBERT with paired frontal and lateral radiographs.
 
-## 架构与训练
+## Architecture and training
 
-先在当前合格图库中按基础图文余弦取前 K 名，再用预测临床方向重排这部分候选。整库 UID 评估采用整库自己的前 K 名。
+Take the top K eligible reports by cosine and reorder them with the learned clinical score. Full-gallery UID evaluation uses its own full-gallery shortlist.
 
-训练包含 2,362 个检查。最终训练步数为 950，批大小为 64。基础线性头使用 AdamW，默认学习率为 0.000150562532，默认权重衰减为 5.12306503e-05。下表的设置可覆盖这些默认值。
+Training uses 2,362 studies, 950 updates, and batches of 64. The base linear head uses AdamW with default learning rate 0.000150562532 and default weight decay 5.12306503e-05. The selected configuration can override these defaults.
 
-训练以全文语义与 13 类报告判断的一致性构建软目标。不同方法如何修改该目标、特征或排序记录如下。
+The soft training targets combine full-report semantics and agreement across 13 findings.
 
-| TRAIN 选中参数 | 值 |
+| TRAIN-selected parameter | Value |
 | --- | --- |
 | id | t09 |
 | family | shortlist_axes |
@@ -18,11 +18,11 @@
 | k | 32 |
 | axes | 0.07 |
 | ridge | 0.18 |
-| 继承的完整基础配置 | {"spec": {"family": "control", "id": "control_1"}, "step": 950} |
+| Inherited base configuration | {"spec": {"family": "control", "id": "control_1"}, "step": 950} |
 
-## 三折 TRAIN 内比较
+## Three-fold comparison within TRAIN
 
-| 配置 | 超参数 | 步数 | 临床分 | 阳性保留 | 教师余弦 | 最常见首位占比 |
+| Configuration | Hyperparameters | Updates | Clinical agreement | Positive preservation | Teacher cosine | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
 | t05 | base=control, k=4, axes=0.07, ridge=0.18 | 950 | 0.4572 | 33.3% | 0.9531 | 27.5% |
 | t06 | base=control, k=4, axes=0.17, ridge=0.18 | 950 | 0.4553 | 33.6% | 0.9528 | 22.9% |
@@ -37,23 +37,23 @@
 | t23 | base=polarity_cost, k=32, axes=0.07, ridge=0.18 | 950 | 0.4672 | 38.0% | 0.9510 | 25.5% |
 | t24 | base=polarity_cost, k=32, axes=0.17, ridge=0.18 | 950 | 0.4683 | 39.8% | 0.9495 | 20.9% |
 
-## 507 个 VAL 检查
+## VAL results on 507 studies
 
-| 种子 | 临床分 | 阳性保留 | 明确阴性保留 | RadGraph ER F1 | BERTScore F1 | 最常见首位占比 | 整库 UID R@5 |
+| Seed | Clinical agreement | Positive preservation | Explicit-negative preservation | RadGraph ER F1 | BERTScore F1 | Most frequent top-1 share | Full-gallery UID R@5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 42 | 0.4814 | 35.7% | 77.5% | 0.2893 | 0.8999 | 25.0% | 4.7% |
 | 43 | 0.4778 | 34.8% | 77.7% | 0.2861 | 0.8998 | 14.4% | 4.9% |
 | 44 | 0.4834 | 36.1% | 76.9% | 0.2846 | 0.8990 | 18.7% | 4.7% |
 | 45 | 0.4828 | 35.2% | 77.6% | 0.2871 | 0.9001 | 25.0% | 4.9% |
 
-四种子临床分均值为 **0.4814 ± 0.0025**，± 为样本标准差。
+Clinical agreement across four seeds is **0.4814 ± 0.0025** (mean ± sample standard deviation).
 
-[全部四份权重和训练集统计量](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/tradeoff/models/shortlist_axes) · [逐病例首位报告和分数](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/shortlist_axes__42_report_scores.csv)
+Local checkpoints and TRAIN statistics (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/tradeoff/models/shortlist_axes`) · Local per-query report scores (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/shortlist_axes__42_report_scores.csv`)
 
-## 用主 Notebook 原权重直接比较
+## Comparison with the original checkpoint held fixed
 
-| 临床分 | 阳性保留 | 明确阴性保留 | RadGraph ER F1 | BERTScore F1 | 最常见首位占比 |
+| Clinical agreement | Positive preservation | Explicit-negative preservation | RadGraph ER F1 | BERTScore F1 | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- |
 | 0.4857 | 35.7% | 77.8% | 0.2888 | 0.8992 | 18.5% |
 
-相对当前 D 的临床差值为 -0.0227，配对 95% 区间为 [-0.0505, +0.0040]。此处只做探索性比较。
+The exploratory difference in clinical agreement against Final D is -0.0227 (paired 95% CI [-0.0505, +0.0040]).

@@ -1,1 +1,1 @@
-"""IU 胸片报告检索：各模块只定义功能，导入时不会下载、训练或测试。"""
+"""IU chest X-ray report retrieval with explicit download, training, and evaluation entry points."""

@@ -1,59 +1,59 @@
-# A · 冻结正位
+# Model A · Frozen frontal
 
-2026-11-20 · [已执行的训练副本](../Chest_Xray_Retrieval_Clinical_Training.ipynb)
+2026-11-20 · [Clinical training notebook](../Chest_Xray_Retrieval_Clinical_Training.ipynb)
 
-## 架构
+## Architecture
 
-正位图 → 冻结 BiomedCLIP 编码 → 单位化 → 与冻结 BiomedCLIP 报告向量计算余弦 → 返回已有报告。
+Frontal radiograph → frozen BiomedCLIP encoder → L2 normalization → cosine similarity against frozen BiomedCLIP report vectors → retrieve existing reports.
 
-图像端为 ViT-B/16（224 像素），报告端为 PubMedBERT（256 token 上下文），输出均为 512 维。使用本地冻结特征记录中的 BiomedCLIP 版本 9f341de24bfb00180f1b847274256e9b65a3a32e。 可训练参数为 0。
+The image encoder is ViT-B/16 (224 pixels) and the report encoder is PubMedBERT (256-token context). Each outputs a 512-dimensional vector. The cached features bind BiomedCLIP revision 9f341de24bfb00180f1b847274256e9b65a3a32e. The model has 0 trainable parameters.
 
-## 配置
+## Configuration
 
-| 设置 | 值 |
+| Setting | Value |
 | --- | --- |
-| 训练与搜索 | 冻结基线，未执行 |
-| 视图 | 正位 |
-| 融合权重 | 单图 1.0 |
-| 训练步数 | 0 |
-| 优化器、学习率、衰减、λ | 不适用 |
-| 图库同分排序 seed | 2026 |
+| Training and search | Frozen baseline |
+| Input | Frontal |
+| Fusion weight | Single view, 1.0 |
+| Training updates | 0 |
+| Optimizer, learning rate, decay, and λ | N/A |
+| Gallery tie-breaking seed | 2026 |
 
-## 排除同文跟同组后的 VAL
+## VAL with same-text and same-group reports excluded
 
-主要结果使用 507 个 VAL 查询，候选排除同数据组和大小写、空白规范化后同文的报告，每个查询剩 496–506 份。医学分数 =（阳性保留率 + 明确阴性保留率 − 两个方向的明确矛盾率）/ 2。由 230 个参考阳性事件和 1,746 个参考明确阴性事件计算，两类同权。共享阳性 P@5 的 158 个合资格查询与明确正常分组的 196 个查询分别统计。
+The main evaluation uses 507 VAL queries. Excluding same-group and identical normalized text leaves 496–506 candidates per query. Clinical agreement averages the two preservation rates and subtracts the mean of the reversal rates. The denominators are 230 reference-positive events and 1,746 explicitly negative events. Shared-positive P@5 uses 158 eligible queries. Explicit-normal P@5 uses a separate subset of 196.
 
-| 指标 | A | B |
+| Metric | A | B |
 | --- | --- | --- |
-| 医学选模分数 ↑ | 0.2534 | 0.4708 |
-| 阳性保留率 ↑ | 10.00% | 28.70% |
-| 明确阴性保留率 ↑ | 69.76% | 83.91% |
-| 阳性 → 明确阴性 ↓ | 27.83% | 16.09% |
-| 明确阴性 → 阳性 ↓ | 1.26% | 2.35% |
-| 阳性 → 空白或不确定 ↓ | 62.17% | 55.22% |
-| 共享阳性 P@5 ↑ | 12.66% | 26.58% |
-| 明确正常子组 P@5 ↑ | 68.06% | 34.39% |
+| Clinical selection score ↑ | 0.2534 | 0.4708 |
+| Positive preservation ↑ | 10.00% | 28.70% |
+| Explicit-negative preservation ↑ | 69.76% | 83.91% |
+| positive → explicit negative ↓ | 27.83% | 16.09% |
+| explicit negative → positive ↓ | 1.26% | 2.35% |
+| positive → blank or uncertain ↓ | 62.17% | 55.22% |
+| Shared-positive P@5 ↑ | 12.66% | 26.58% |
+| Explicit-normal subgroup P@5 ↑ | 68.06% | 34.39% |
 | BERTScore F1 ↑ | 0.9005 | 0.9048 |
 | RadGraph ER F1 ↑ | 0.2866 | 0.3219 |
 | RadGraph complete F1 ↑ | 0.2009 | 0.2485 |
-| 最常返回的报告占 Top 1 | 21.10% | 29.39% |
-| Top 1 不同 UID 数 | 84 | 29 |
+| Most frequent top-1 report share | 21.10% | 29.39% |
+| Distinct top-1 UIDs | 84 | 29 |
 
-## 整库 VAL
+## Full-gallery VAL
 
-| 指标 | A |
+| Metric | A |
 | --- | --- |
-| 医学选模分数 | 0.2545 |
-| 阳性保留 | 10.00% |
-| 明确阴性保留 | 69.99% |
-| 共享阳性 P@5 | 14.05% |
+| Clinical selection score | 0.2545 |
+| Positive preservation | 10.00% |
+| Explicit-negative preservation | 69.99% |
+| Shared-positive P@5 | 14.05% |
 | BERTScore F1 | 0.9011 |
 | RadGraph ER F1 | 0.2912 |
 | UID R@1 | 0.59% |
 | UID R@5 | 3.94% |
 | UID R@10 | 5.13% |
-| 原配对报告中位排名 | 197 |
+| Median paired rank | 197 |
 
-这是开发集结果。13 类自动标签可能漏掉侧别、程度和时间信息，标签分数与本轮训练目标相关，BERTScore 与 RadGraph 在选模后计算。数据组使用 study UID 作为患者代理并核查重复图像；患者身份仍待独立核实。TEST 保留。
+These are development results. The 13 automatic labels can miss laterality, severity, and timing. Label agreement is related to the training objective, while BERTScore and RadGraph are computed after selection. Grouping used study UIDs as patient proxies and checked duplicate radiographs. Patient-level independence remains unverified.
 
-[完整 VAL 对比](../outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/comparison.csv) · [本轮验证记录](../outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/execution.json)
+Local full VAL comparison (`outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/comparison.csv`) · Local evaluation record (`outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/execution.json`)

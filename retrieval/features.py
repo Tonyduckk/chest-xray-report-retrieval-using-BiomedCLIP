@@ -29,7 +29,7 @@ class Features:
     metadata: dict
 
 
-# 使用官方预处理与 tokenizer，缓存单位长度的图像/文本向量。
+# Use the published preprocessing and tokenizer and cache unit-length image and text vectors.
 @torch.no_grad()
 def encode_images(paths, model, preprocess, batch_size):
     """

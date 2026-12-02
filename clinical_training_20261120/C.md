@@ -1,59 +1,59 @@
-# C · 冻结双图
+# Model C · Frozen dual view
 
-2026-11-20 · [已执行的训练副本](../Chest_Xray_Retrieval_Clinical_Training.ipynb)
+2026-11-20 · [Clinical training notebook](../Chest_Xray_Retrieval_Clinical_Training.ipynb)
 
-## 架构
+## Architecture
 
-同次正位图 + 侧位图 → 冻结 BiomedCLIP 分别编码 → 各自单位化 → 0.5/0.5 均值 → 单位化 → 与冻结 BiomedCLIP 报告向量计算余弦 → 返回已有报告。
+Frontal and lateral radiographs from one study → shared frozen BiomedCLIP encoder → normalize each vector → equal mean → normalize → cosine similarity against frozen BiomedCLIP report vectors → retrieve existing reports.
 
-图像端为 ViT-B/16（224 像素），报告端为 PubMedBERT（256 token 上下文），输出均为 512 维。使用本地冻结特征记录中的 BiomedCLIP 版本 9f341de24bfb00180f1b847274256e9b65a3a32e。 可训练参数为 0。
+The image encoder is ViT-B/16 (224 pixels) and the report encoder is PubMedBERT (256-token context). Each outputs a 512-dimensional vector. The cached features bind BiomedCLIP revision 9f341de24bfb00180f1b847274256e9b65a3a32e. The model has 0 trainable parameters.
 
-## 配置
+## Configuration
 
-| 设置 | 值 |
+| Setting | Value |
 | --- | --- |
-| 训练与搜索 | 冻结基线，未执行 |
-| 视图 | 正位与侧位 |
-| 融合权重 | 0.5 / 0.5 |
-| 训练步数 | 0 |
-| 优化器、学习率、衰减、λ | 不适用 |
-| 图库同分排序 seed | 2026 |
+| Training and search | Frozen baseline |
+| Input | Frontal and lateral |
+| Fusion weight | 0.5 / 0.5 |
+| Training updates | 0 |
+| Optimizer, learning rate, decay, and λ | N/A |
+| Gallery tie-breaking seed | 2026 |
 
-## 排除同文跟同组后的 VAL
+## VAL with same-text and same-group reports excluded
 
-主要结果使用 507 个 VAL 查询，候选排除同数据组和大小写、空白规范化后同文的报告，每个查询剩 496–506 份。医学分数 =（阳性保留率 + 明确阴性保留率 − 两个方向的明确矛盾率）/ 2。由 230 个参考阳性事件和 1,746 个参考明确阴性事件计算，两类同权。共享阳性 P@5 的 158 个合资格查询与明确正常分组的 196 个查询分别统计。
+The main evaluation uses 507 VAL queries. Excluding same-group and identical normalized text leaves 496–506 candidates per query. Clinical agreement averages the two preservation rates and subtracts the mean of the reversal rates. The denominators are 230 reference-positive events and 1,746 explicitly negative events. Shared-positive P@5 uses 158 eligible queries. Explicit-normal P@5 uses a separate subset of 196.
 
-| 指标 | C | D | 旧 V3 D |
+| Metric | C | D | Historical V3 D |
 | --- | --- | --- | --- |
-| 医学选模分数 ↑ | 0.3351 | 0.5084 | 0.3342 |
-| 阳性保留率 ↑ | 13.91% | 33.04% | 28.26% |
-| 明确阴性保留率 ↑ | 81.27% | 84.31% | 55.67% |
-| 阳性 → 明确阴性 ↓ | 26.96% | 13.04% | 12.17% |
-| 明确阴性 → 阳性 ↓ | 1.20% | 2.63% | 4.93% |
-| 阳性 → 空白或不确定 ↓ | 59.13% | 53.91% | 59.57% |
-| 共享阳性 P@5 ↑ | 16.96% | 31.52% | 31.77% |
-| 明确正常子组 P@5 ↑ | 11.63% | 30.00% | 42.76% |
+| Clinical selection score ↑ | 0.3351 | 0.5084 | 0.3342 |
+| Positive preservation ↑ | 13.91% | 33.04% | 28.26% |
+| Explicit-negative preservation ↑ | 81.27% | 84.31% | 55.67% |
+| positive → explicit negative ↓ | 26.96% | 13.04% | 12.17% |
+| explicit negative → positive ↓ | 1.20% | 2.63% | 4.93% |
+| positive → blank or uncertain ↓ | 59.13% | 53.91% | 59.57% |
+| Shared-positive P@5 ↑ | 16.96% | 31.52% | 31.77% |
+| Explicit-normal subgroup P@5 ↑ | 11.63% | 30.00% | 42.76% |
 | BERTScore F1 ↑ | 0.8899 | 0.9035 | 0.8893 |
 | RadGraph ER F1 ↑ | 0.2557 | 0.3131 | 0.2396 |
 | RadGraph complete F1 ↑ | 0.1550 | 0.2419 | 0.1754 |
-| 最常返回的报告占 Top 1 | 54.04% | 22.09% | 4.93% |
-| Top 1 不同 UID 数 | 30 | 40 | 164 |
+| Most frequent top-1 report share | 54.04% | 22.09% | 4.93% |
+| Distinct top-1 UIDs | 30 | 40 | 164 |
 
-## 整库 VAL
+## Full-gallery VAL
 
-| 指标 | C |
+| Metric | C |
 | --- | --- |
-| 医学选模分数 | 0.3400 |
-| 阳性保留 | 14.35% |
-| 明确阴性保留 | 81.39% |
-| 共享阳性 P@5 | 17.59% |
+| Clinical selection score | 0.3400 |
+| Positive preservation | 14.35% |
+| Explicit-negative preservation | 81.39% |
+| Shared-positive P@5 | 17.59% |
 | BERTScore F1 | 0.8903 |
 | RadGraph ER F1 | 0.2585 |
 | UID R@1 | 0.39% |
 | UID R@5 | 1.58% |
 | UID R@10 | 3.75% |
-| 原配对报告中位排名 | 204 |
+| Median paired rank | 204 |
 
-这是开发集结果。13 类自动标签可能漏掉侧别、程度和时间信息，标签分数与本轮训练目标相关，BERTScore 与 RadGraph 在选模后计算。数据组使用 study UID 作为患者代理并核查重复图像；患者身份仍待独立核实。TEST 保留。
+These are development results. The 13 automatic labels can miss laterality, severity, and timing. Label agreement is related to the training objective, while BERTScore and RadGraph are computed after selection. Grouping used study UIDs as patient proxies and checked duplicate radiographs. Patient-level independence remains unverified.
 
-[完整 VAL 对比](../outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/comparison.csv) · [本轮验证记录](../outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/execution.json)
+Local full VAL comparison (`outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/comparison.csv`) · Local evaluation record (`outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/execution.json`)

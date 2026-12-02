@@ -1,152 +1,152 @@
-# 双图融合比例与残差连接实验
+# Dual-view fusion weights and residual connections
 
-2026 年 11 月 30 日
+2026-11-30
 
-## 结论
+## Findings
 
-保留当前 Final D。它在 TEST 的临床一致性与阳性保留均领先。两项由 VAL 指定的候选均有少量 RadGraph ER 收益，同时阳性保留减少、首位报告更集中，临床分低于 D。
+Final D leads the TEST comparison in clinical agreement and positive preservation. The two VAL-nominated variants produce small RadGraph ER gains, with lower positive preservation, greater top-1 concentration, and lower clinical agreement.
 
-**8:2** 的 TEST 临床分是 **0.4092**，相对现用 D **-0.0440**。配对 95% 区间为 [-0.0789, -0.0103]。考虑同时比较两个候选时，97.5% 区间为 [-0.0832, -0.0067]。RadGraph ER 变化 +0.0023，阳性保留变化 -4.44 个百分点，最高频首位占比变化 +8.68 个百分点。
+**8:2** achieved TEST clinical agreement of **0.4092**, a difference of **-0.0440** from Final D. Paired 95% CI [-0.0789, -0.0103]. The 97.5% interval for comparing two candidates is [-0.0832, -0.0067]. RadGraph ER changed by +0.0023. Positive preservation changed by -4.44 percentage points, and the most frequent top-1 share changed by +8.68 percentage points.
 
-**5:5 · 加残差** 的 TEST 临床分是 **0.4029**，相对现用 D **-0.0503**。配对 95% 区间为 [-0.0924, -0.0104]。考虑同时比较两个候选时，97.5% 区间为 [-0.0989, -0.0059]。RadGraph ER 变化 +0.0010，阳性保留变化 -4.84 个百分点，最高频首位占比变化 +3.94 个百分点。
+**5:5 + residual** achieved TEST clinical agreement of **0.4029**, a difference of **-0.0503** from Final D. Paired 95% CI [-0.0924, -0.0104]. The 97.5% interval for comparing two candidates is [-0.0989, -0.0059]. RadGraph ER changed by +0.0010. Positive preservation changed by -4.84 percentage points, and the most frequent top-1 share changed by +3.94 percentage points.
 
-相对本轮 5:5 重训对照，四种子 VAL 平均临床分差值为比例候选 **+0.0210**、残差候选 **+0.0024**。两个候选中，8:2 的 TEST 阳性保留率更高，相对 D 的差值为 **-4.44 个百分点**。
+Compared with matched 5:5 retraining, mean four-seed VAL clinical agreement changed by **+0.0210** for the selected ratio and **+0.0024** for the residual variant. Of the two candidates, 8:2 has higher TEST positive preservation, with a difference of **-4.44 percentage points** from Final D.
 
-完整 TEST 表中，最高临床分来自 **D · 当前 Final D**。八个不等权比例中，**6:4** 在 TEST 的临床点估计最高，达到 **0.4130**。相对 5:5 同流程重训的差值为 +0.0142，95% 区间 [-0.0172, +0.0457]。这项事后排序用于描述各个比例的表现，候选身份在查看 TEST 前由 VAL 指定。
+**D · Final Model D** has the highest clinical agreement in the full TEST table. Among the eight unequal fusion weights, **6:4** has the highest TEST point estimate at **0.4130**. The difference from matched 5:5 retraining is +0.0142, with 95% CI [-0.0172, +0.0457]. This ranking describes TEST performance after the candidate was selected on VAL.
 
 ![IU X-Ray TEST comparison](Fusion_Residual_TEST.png)
 
-## 实验设计与训练量
+## Design and training budget
 
-以当前 Final D 作为正式比较基线。A 为冻结正位，B 为正位加训练后的临床投影，C 为冻结双图均值，D 为双图等权加原有临床投影。另用本轮相同训练流程重训 5:5，从而区分结构变化和重训波动。
+Use Final D as the primary control. A is frozen frontal, B adds a trained clinical projection to frontal features, C is frozen dual-view averaging, and D adds the original clinical projection. Matched 5:5 retraining offers a control for retraining variability.
 
-比例按正位:侧位表示。分别实验 1:9、2:8、3:7、4:6、6:4、7:3、8:2、9:1。每种比例都从恒等初始化独立训练自己的投影矩阵。每幅图先由同一冻结 BiomedCLIP 编码，两向量按指定比例加权后做 L2 归一化，再通过 512 × 512 无偏置线性层 W 和 L2 归一化。查询向量与预计算的候选报告向量按余弦相似度排序。
+Ratios state frontal and lateral weights in that order. The eight unequal settings are 1:9, 2:8, 3:7, 4:6, 6:4, 7:3, 8:2, and 9:1. Each setting trains its own identity-initialized projection. The same frozen BiomedCLIP encoder processes the two radiographs separately. The weighted mean is L2-normalized, projected through bias-free 512 × 512 W, then normalized again. Cosine scores rank the precomputed candidate report vectors.
 
-残差模型采用 5:5，先把投影输出归一化为 z，再计算 L2(z + 0.5 × U(GELU(Vz)))。W 从恒等矩阵起步，U 零初始化，使模型训练开始时等价于同样初始化的 5:5 线性模型。W 与残差分支共同训练，残差隐藏维度尝试 64 和 128。最终采用的 128 维无偏置分支增加 131,072 个参数，线性投影本身有 262,144 个参数。两个 BiomedCLIP 编码器都冻结。
+The residual variant uses 5:5 fusion. Let z be the normalized output of W. Compute L2(z + 0.5 × U(GELU(Vz))). W starts at the identity and U starts at zero, so the initial ranking matches the equally initialized 5:5 linear model. W and the residual branch train together. Hidden widths are 64 and 128. The selected bias-free branch of width 128 adds 131,072 parameters to the 262,144-parameter linear projection. Both BiomedCLIP encoders remain frozen.
 
-原 D 的临床软目标继续用于交叉熵训练，由报告语义与 13 类自动标签的明确阳性／阴性一致性构成。每种比例搜索四组 AdamW 学习率和衰减，残差对两个隐藏维度分别搜索这四组。在 TRAIN 内做三折，第一阶段检查 350、700、950、1350、1800 步。第一阶段有 8 个模型的最高三折均分出现在 1800 步。随后为每个模型延长其前两组不同设置，增加 2600、3600、4800 步的结果。合并两阶段后选择三折平均临床分最高的设置，再用全部 2,362 个 TRAIN 检查和固定的四种子训练。
+Use the original clinical soft-target cross-entropy, combining report semantics and explicit agreement across 13 labels. Each ratio searches four AdamW learning-rate and decay settings. The residual searches the same four settings at each width. Three-fold TRAIN selection first evaluates steps 350, 700, 950, 1350, 1800. Eight models reached their first-stage highest mean at 1,800 updates. The second stage extends the two leading settings per model and adds steps 2600, 3600, 4800. Combine both stages to choose by mean fold clinical agreement, then train on all 2,362 TRAIN studies using four fixed seeds.
 
-实际完成 132 次初始折内训练、60 次延长折内训练、840 个折内检查点和 40 次全量训练。各全量训练运行 350 到 4800 步，按三折结果锁定各自预算。5:5 · 同流程重训、1:9 的最高三折均分出现在训练预算上界。进一步训练可能改变这些候选的结果。
+The search completed 132 initial fold runs, 60 extended fold runs, 840 fold checkpoints, and 40 full-data training runs. The selected full-data budgets range from 350 to 4800 updates. The best three-fold mean for 5:5 matched retraining, 1:9 occurred at the maximum training budget. Longer training could change these results.
 
-| 模型 | 学习率 | 权重衰减 | 残差隐藏维度 | 所选训练步 | TRAIN 内折临床分 |
+| Model | Learning rate | Weight decay | Residual width | Selected step | TRAIN fold clinical agreement |
 | --- | --- | --- | --- | --- | --- |
 | 1:9 | 0.000299239 | 2.06953e-05 | — | 4800 | 0.4139 |
 | 2:8 | 0.000299239 | 2.06953e-05 | — | 1800 | 0.4256 |
 | 3:7 | 0.000299239 | 2.06953e-05 | — | 1800 | 0.4409 |
 | 4:6 | 0.000299239 | 2.06953e-05 | — | 1800 | 0.4447 |
-| 5:5 · 同流程重训 | 0.000299239 | 2.06953e-05 | — | 4800 | 0.4531 |
+| 5:5 matched retraining | 0.000299239 | 2.06953e-05 | — | 4800 | 0.4531 |
 | 6:4 | 0.000299239 | 2.06953e-05 | — | 1800 | 0.4590 |
 | 7:3 | 0.000299239 | 2.06953e-05 | — | 1800 | 0.4602 |
 | 8:2 | 0.000299239 | 2.06953e-05 | — | 350 | 0.4620 |
 | 9:1 | 0.000299239 | 2.06953e-05 | — | 350 | 0.4612 |
-| 5:5 · 加残差 | 0.00012033 | 6.46202e-05 | 128 | 2600 | 0.4537 |
+| 5:5 + residual | 0.00012033 | 6.46202e-05 | 128 | 2600 | 0.4537 |
 
-## 验证集结果
+## Validation results
 
-VAL 使用 507 个检查。四次训练的平均值描述随机性，临床分的 ± 为种子间样本标准差。原 D 为预先冻结的单份权重。
+VAL uses 507 studies. The mean over four training seeds and the sample standard deviation summarize training variability. Original D uses one previously frozen checkpoint.
 
-| 模型 | 临床一致性 ↑ | RadGraph ER ↑ | BERTScore F1 ↑ | 阳性保留 ↑ | 最高频首位占比 ↓ |
+| Model | Clinical agreement ↑ | RadGraph ER ↑ | BERTScore F1 ↑ | Positive preservation ↑ | Most frequent top-1 share ↓ |
 | --- | --- | --- | --- | --- | --- |
-| D · 当前 Final D | 0.5084 | 0.3131 | 0.9035 | 33.04% | 22.09% |
+| D · Final Model D | 0.5084 | 0.3131 | 0.9035 | 33.04% | 22.09% |
 | 1:9 | 0.4073 ± 0.0023 | 0.3037 | 0.9004 | 22.39% | 24.11% |
 | 2:8 | 0.4181 ± 0.0310 | 0.3030 | 0.9014 | 24.57% | 20.66% |
 | 3:7 | 0.4416 ± 0.0337 | 0.3051 | 0.9018 | 26.85% | 20.71% |
 | 4:6 | 0.4585 ± 0.0203 | 0.3048 | 0.9020 | 29.57% | 21.75% |
-| 5:5 · 同流程重训 | 0.4600 ± 0.0038 | 0.3071 | 0.9019 | 29.46% | 24.01% |
+| 5:5 matched retraining | 0.4600 ± 0.0038 | 0.3071 | 0.9019 | 29.46% | 24.01% |
 | 6:4 | 0.4673 ± 0.0112 | 0.3060 | 0.9023 | 31.63% | 22.49% |
 | 7:3 | 0.4576 ± 0.0064 | 0.3051 | 0.9022 | 31.20% | 22.29% |
 | 8:2 | 0.4810 ± 0.0094 | 0.3038 | 0.9029 | 31.63% | 31.61% |
 | 9:1 | 0.4741 ± 0.0108 | 0.3024 | 0.9028 | 31.20% | 32.79% |
-| 5:5 · 加残差 | 0.4625 ± 0.0035 | 0.3050 | 0.9020 | 30.65% | 27.22% |
+| 5:5 + residual | 0.4625 ± 0.0035 | 0.3050 | 0.9020 | 30.65% | 27.22% |
 
-八个比例中，按 VAL 四种子平均临床分指定 **8:2** 作为比例候选，分数并列时按 RadGraph ER 比较。残差模型作为单独的候选。TEST 对所有新模型使用预先固定的种子 42。
+Among the eight unequal ratios, VAL nominates **8:2** using the four-seed mean clinical score, with RadGraph ER as the tiebreaker. The residual is a separate candidate. All new TEST results use the preselected seed 42.
 
-## 同一 TEST 上对照 A、B、C、D
+## Model comparison on the same TEST split
 
-所有行使用历史 IU X-Ray TEST 的同一 507 个病例与同一候选库。首位内容分在排除同组、同文报告后计算。UID Recall@5 使用包含配对原报告的完整候选库。
+Every row uses the historical 507 IU X-Ray TEST studies and the same candidate gallery. Top-1 content metrics exclude same-group and identical-text reports. UID Recall@5 uses the full gallery.
 
-| 模型 | 临床一致性 ↑ | 阳性保留 ↑ | RadGraph ER ↑ | BERTScore F1 ↑ | 最高频首位占比 ↓ | UID Recall@5 ↑ |
+| Model | Clinical agreement ↑ | Positive preservation ↑ | RadGraph ER ↑ | BERTScore F1 ↑ | Most frequent top-1 share ↓ | UID Recall@5 ↑ |
 | --- | --- | --- | --- | --- | --- | --- |
-| A · 冻结正位 | 0.2708 | 14.11% | 0.2756 | 0.8948 | 22.88% | 4.14% |
-| B · 正位 + 临床投影 | 0.4058 | 28.63% | 0.3073 | 0.9031 | 55.62% | 3.35% |
-| C · 冻结双图 | 0.2470 | 10.08% | 0.2445 | 0.8879 | 21.70% | 1.97% |
-| D · 当前 Final D | 0.4532 | 32.26% | 0.3101 | 0.9016 | 39.25% | 3.35% |
+| A · Frozen frontal | 0.2708 | 14.11% | 0.2756 | 0.8948 | 22.88% | 4.14% |
+| B · Frontal + clinical projection | 0.4058 | 28.63% | 0.3073 | 0.9031 | 55.62% | 3.35% |
+| C · Frozen dual view | 0.2470 | 10.08% | 0.2445 | 0.8879 | 21.70% | 1.97% |
+| D · Final Model D | 0.4532 | 32.26% | 0.3101 | 0.9016 | 39.25% | 3.35% |
 | 1:9 | 0.3807 | 22.18% | 0.2876 | 0.8989 | 28.01% | 3.16% |
 | 2:8 | 0.3829 | 22.98% | 0.3093 | 0.9036 | 41.62% | 2.56% |
 | 3:7 | 0.3854 | 23.79% | 0.3119 | 0.9037 | 43.00% | 2.56% |
 | 4:6 | 0.3929 | 24.60% | 0.3077 | 0.9027 | 39.84% | 2.56% |
-| 5:5 · 同流程重训 | 0.3988 | 25.00% | 0.3038 | 0.8998 | 33.73% | 2.96% |
+| 5:5 matched retraining | 0.3988 | 25.00% | 0.3038 | 0.8998 | 33.73% | 2.96% |
 | 6:4 | 0.4130 | 27.02% | 0.3036 | 0.9019 | 33.73% | 2.96% |
 | 7:3 | 0.3962 | 26.21% | 0.3028 | 0.9013 | 31.95% | 2.96% |
 | 8:2 | 0.4092 | 27.82% | 0.3124 | 0.9032 | 47.93% | 2.96% |
 | 9:1 | 0.4057 | 27.02% | 0.3121 | 0.9029 | 47.14% | 2.96% |
-| 5:5 · 加残差 | 0.4029 | 27.42% | 0.3111 | 0.9023 | 43.20% | 2.96% |
+| 5:5 + residual | 0.4029 | 27.42% | 0.3111 | 0.9023 | 43.20% | 2.96% |
 
-### 明确阳性与阴性
+### Explicitly positive and negative findings
 
-临床一致性是阳性与明确阴性的保留率平均，再减去两种明确翻转率的平均。这些比率按报告中的自动标签事件计算。最高频首位占比是单份最常返回报告覆盖的查询比例。
+Clinical agreement averages positive and explicit-negative preservation and subtracts the mean of the two explicit reversal rates. These rates use automatic report labels. The most frequent top-1 share is the fraction of queries returning the single most frequently ranked report.
 
-| 模型 | 阳性保留 ↑ | 明确阴性保留 ↑ | 阳性→明确阴性 ↓ | 明确阴性→阳性 ↓ |
+| Model | Positive preservation ↑ | Explicit-negative preservation ↑ | Positive → explicit negative ↓ | Explicit negative → positive ↓ |
 | --- | --- | --- | --- | --- |
-| A · 冻结正位 | 14.11% | 70.55% | 27.82% | 2.68% |
-| B · 正位 + 临床投影 | 28.63% | 75.84% | 20.16% | 3.14% |
-| C · 冻结双图 | 10.08% | 64.90% | 24.60% | 0.99% |
-| D · 当前 Final D | 32.26% | 78.70% | 16.94% | 3.38% |
+| A · Frozen frontal | 14.11% | 70.55% | 27.82% | 2.68% |
+| B · Frontal + clinical projection | 28.63% | 75.84% | 20.16% | 3.14% |
+| C · Frozen dual view | 10.08% | 64.90% | 24.60% | 0.99% |
+| D · Final Model D | 32.26% | 78.70% | 16.94% | 3.38% |
 | 1:9 | 22.18% | 78.35% | 22.18% | 2.21% |
 | 2:8 | 22.98% | 80.73% | 25.81% | 1.34% |
 | 3:7 | 23.79% | 80.38% | 25.40% | 1.69% |
 | 4:6 | 24.60% | 79.74% | 23.79% | 1.98% |
-| 5:5 · 同流程重训 | 25.00% | 78.29% | 20.97% | 2.56% |
+| 5:5 matched retraining | 25.00% | 78.29% | 20.97% | 2.56% |
 | 6:4 | 27.02% | 78.99% | 20.97% | 2.44% |
 | 7:3 | 26.21% | 78.75% | 22.98% | 2.74% |
 | 8:2 | 27.82% | 79.10% | 22.98% | 2.10% |
 | 9:1 | 27.02% | 78.58% | 22.18% | 2.27% |
-| 5:5 · 加残差 | 27.42% | 80.03% | 24.19% | 2.68% |
+| 5:5 + residual | 27.42% | 80.03% | 24.19% | 2.68% |
 
-### 配对差值
+### Paired differences
 
-差值为候选减去同一测试病例上的对照。按病例数据组重采样计算 95% 区间，区间对应固定图库及固定权重。pp 为百分点。
+Subtract the control score from the candidate score on the same cases. The paired bootstrap resamples study groups with fixed weights and gallery. pp denotes percentage points.
 
-| 候选 | 对照 | 指标 | 配对差值 | 95% 区间 |
+| Candidate | Control | Metric | Paired difference | 95% CI |
 | --- | --- | --- | --- | --- |
-| 8:2 | D · 当前 Final D | 临床一致性 | -0.0440 | [-0.0789, -0.0103] |
-| 8:2 | D · 当前 Final D | 阳性保留 | -4.44 pp | [-8.57 pp, -0.41 pp] |
-| 8:2 | D · 当前 Final D | 阳性→明确阴性 | +6.05 pp | [+2.40 pp, +9.88 pp] |
-| 8:2 | D · 当前 Final D | 明确阴性→阳性 | -1.28 pp | [-2.00 pp, -0.65 pp] |
-| 8:2 | D · 当前 Final D | RadGraph ER | +0.0023 | [-0.0042, +0.0087] |
-| 8:2 | D · 当前 Final D | BERTScore F1 | +0.0016 | [+0.0007, +0.0024] |
-| 8:2 | D · 当前 Final D | 最高频首位占比 | +8.68 pp | [+5.72 pp, +11.64 pp] |
-| 8:2 | 5:5 · 同流程重训 | 临床一致性 | +0.0104 | [-0.0288, +0.0514] |
-| 8:2 | 5:5 · 同流程重训 | 阳性保留 | +2.82 pp | [-2.17 pp, +7.94 pp] |
-| 8:2 | 5:5 · 同流程重训 | 阳性→明确阴性 | +2.02 pp | [-2.51 pp, +6.67 pp] |
-| 8:2 | 5:5 · 同流程重训 | 明确阴性→阳性 | -0.47 pp | [-1.11 pp, +0.12 pp] |
-| 8:2 | 5:5 · 同流程重训 | RadGraph ER | +0.0087 | [+0.0007, +0.0165] |
-| 8:2 | 5:5 · 同流程重训 | BERTScore F1 | +0.0034 | [+0.0022, +0.0045] |
-| 8:2 | 5:5 · 同流程重训 | 最高频首位占比 | +14.20 pp | [+10.65 pp, +17.75 pp] |
-| 5:5 · 加残差 | D · 当前 Final D | 临床一致性 | -0.0503 | [-0.0924, -0.0104] |
-| 5:5 · 加残差 | D · 当前 Final D | 阳性保留 | -4.84 pp | [-9.41 pp, -0.43 pp] |
-| 5:5 · 加残差 | D · 当前 Final D | 阳性→明确阴性 | +7.26 pp | [+2.91 pp, +11.96 pp] |
-| 5:5 · 加残差 | D · 当前 Final D | 明确阴性→阳性 | -0.70 pp | [-1.40 pp, -0.06 pp] |
-| 5:5 · 加残差 | D · 当前 Final D | RadGraph ER | +0.0010 | [-0.0042, +0.0063] |
-| 5:5 · 加残差 | D · 当前 Final D | BERTScore F1 | +0.0007 | [-0.0001, +0.0015] |
-| 5:5 · 加残差 | D · 当前 Final D | 最高频首位占比 | +3.94 pp | [+0.99 pp, +6.71 pp] |
-| 5:5 · 加残差 | 5:5 · 同流程重训 | 临床一致性 | +0.0041 | [-0.0249, +0.0329] |
-| 5:5 · 加残差 | 5:5 · 同流程重训 | 阳性保留 | +2.42 pp | [-1.24 pp, +6.31 pp] |
-| 5:5 · 加残差 | 5:5 · 同流程重训 | 阳性→明确阴性 | +3.23 pp | [+0.00 pp, +6.80 pp] |
-| 5:5 · 加残差 | 5:5 · 同流程重训 | 明确阴性→阳性 | +0.12 pp | [-0.46 pp, +0.68 pp] |
-| 5:5 · 加残差 | 5:5 · 同流程重训 | RadGraph ER | +0.0074 | [+0.0008, +0.0140] |
-| 5:5 · 加残差 | 5:5 · 同流程重训 | BERTScore F1 | +0.0025 | [+0.0016, +0.0034] |
-| 5:5 · 加残差 | 5:5 · 同流程重训 | 最高频首位占比 | +9.47 pp | [+6.31 pp, +12.43 pp] |
+| 8:2 | D · Final Model D | Clinical agreement | -0.0440 | [-0.0789, -0.0103] |
+| 8:2 | D · Final Model D | Positive preservation | -4.44 pp | [-8.57 pp, -0.41 pp] |
+| 8:2 | D · Final Model D | Positive → explicit negative | +6.05 pp | [+2.40 pp, +9.88 pp] |
+| 8:2 | D · Final Model D | Explicit negative → positive | -1.28 pp | [-2.00 pp, -0.65 pp] |
+| 8:2 | D · Final Model D | RadGraph ER | +0.0023 | [-0.0042, +0.0087] |
+| 8:2 | D · Final Model D | BERTScore F1 | +0.0016 | [+0.0007, +0.0024] |
+| 8:2 | D · Final Model D | Most frequent top-1 share | +8.68 pp | [+5.72 pp, +11.64 pp] |
+| 8:2 | 5:5 matched retraining | Clinical agreement | +0.0104 | [-0.0288, +0.0514] |
+| 8:2 | 5:5 matched retraining | Positive preservation | +2.82 pp | [-2.17 pp, +7.94 pp] |
+| 8:2 | 5:5 matched retraining | Positive → explicit negative | +2.02 pp | [-2.51 pp, +6.67 pp] |
+| 8:2 | 5:5 matched retraining | Explicit negative → positive | -0.47 pp | [-1.11 pp, +0.12 pp] |
+| 8:2 | 5:5 matched retraining | RadGraph ER | +0.0087 | [+0.0007, +0.0165] |
+| 8:2 | 5:5 matched retraining | BERTScore F1 | +0.0034 | [+0.0022, +0.0045] |
+| 8:2 | 5:5 matched retraining | Most frequent top-1 share | +14.20 pp | [+10.65 pp, +17.75 pp] |
+| 5:5 + residual | D · Final Model D | Clinical agreement | -0.0503 | [-0.0924, -0.0104] |
+| 5:5 + residual | D · Final Model D | Positive preservation | -4.84 pp | [-9.41 pp, -0.43 pp] |
+| 5:5 + residual | D · Final Model D | Positive → explicit negative | +7.26 pp | [+2.91 pp, +11.96 pp] |
+| 5:5 + residual | D · Final Model D | Explicit negative → positive | -0.70 pp | [-1.40 pp, -0.06 pp] |
+| 5:5 + residual | D · Final Model D | RadGraph ER | +0.0010 | [-0.0042, +0.0063] |
+| 5:5 + residual | D · Final Model D | BERTScore F1 | +0.0007 | [-0.0001, +0.0015] |
+| 5:5 + residual | D · Final Model D | Most frequent top-1 share | +3.94 pp | [+0.99 pp, +6.71 pp] |
+| 5:5 + residual | 5:5 matched retraining | Clinical agreement | +0.0041 | [-0.0249, +0.0329] |
+| 5:5 + residual | 5:5 matched retraining | Positive preservation | +2.42 pp | [-1.24 pp, +6.31 pp] |
+| 5:5 + residual | 5:5 matched retraining | Positive → explicit negative | +3.23 pp | [+0.00 pp, +6.80 pp] |
+| 5:5 + residual | 5:5 matched retraining | Explicit negative → positive | +0.12 pp | [-0.46 pp, +0.68 pp] |
+| 5:5 + residual | 5:5 matched retraining | RadGraph ER | +0.0074 | [+0.0008, +0.0140] |
+| 5:5 + residual | 5:5 matched retraining | BERTScore F1 | +0.0025 | [+0.0016, +0.0034] |
+| 5:5 + residual | 5:5 matched retraining | Most frequent top-1 share | +9.47 pp | [+6.31 pp, +12.43 pp] |
 
-## 结果适用范围
+## Scope
 
-TEST 曾用于项目早期的结果汇报，本轮作为锁定后回顾性对照。VAL 的四种子波动和 TEST 的病例配对区间分别反映不同的变异来源。临床评估使用自动报告标签，RadGraph 与 BERTScore 提供补充。患者信息由数据组代理。本结果反映这批 IU X-Ray 检查与图库，侧别、严重程度和外部病例的表现仍有待直接评估。
+TEST informed earlier project reporting and is a locked retrospective comparison here. The four-seed VAL variation and the paired TEST intervals capture different sources of variability. Clinical agreement uses automatic labels, with RadGraph and BERTScore as complementary metrics. Study groups stand in for patient identity. The results apply to this IU X-Ray cohort and gallery. Laterality, severity, and external performance require separate evaluation.
 
-[原 A/B/C/D 测试记录](../../architecture_training_20261120/FINAL_REPORT_RESULTS.md) · [本轮锁定协议](../../outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/protocol.json) · [三折搜索全结果](../../outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/inner_folds.csv) · [全量训练轨迹](../../outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/full_fit_losses.csv) · [逐种子 VAL](../../outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/val_all.csv) · [TEST 完整表](../../outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/test_all.csv) · [配对比较数据](../../outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/test_paired.json)
+[Original A/B/C/D TEST results](../../architecture_training_20261120/FINAL_REPORT_RESULTS.md) · Local locked protocol (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/protocol.json`) · Local three-fold search results (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/inner_folds.csv`) · Local training curves (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/full_fit_losses.csv`) · Local per-seed VAL results (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/val_all.csv`) · Local full TEST results (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/test_all.csv`) · Local paired comparison (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/test_paired.json`)
 
-## 复现
+## Reproduction
 
-在项目目录启用现有 Conda 环境后，按以下顺序运行。
+From the repository root with the project Conda environment active, run:
 
 ```text
 python experiments/fusion_residual/train.py all

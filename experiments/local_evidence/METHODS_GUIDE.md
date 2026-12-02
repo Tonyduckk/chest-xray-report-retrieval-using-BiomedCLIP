@@ -1,112 +1,112 @@
-# BiomedCLIP 胸片报告检索实现说明
+# Implementation guide for BiomedCLIP chest X-ray report retrieval
 
-2026-12-01 · 对照原 Final D、当天已保存的实验模型与匹配对照
+2026-12-01 · Final D, exploratory variants, and matched controls
 
-## 原 Final D 怎么工作
+## Final Model D
 
-![原 Final D 的训练、推理与评估](method_diagrams/01_final_d.png)
+![Final D training and retrieval](method_diagrams/01_final_d.png)
 
-**推理。** 同一次检查的正位、侧位胸片各通过同一个冻结的 BiomedCLIP 图像编码器，得到两个 512 维向量。两者按 50:50 平均、归一化，经过一层无偏置的 512×512 线性矩阵 \(W\)，再归一化。候选报告的 Findings 与 Impression 全文由冻结的 BiomedCLIP 文本编码器预先转为 512 维向量。图像向量与每份候选报告做点积，两个向量都已归一化，所以这个点积等于余弦相似度。按分数返回已有报告的 Top‑K。
+**Inference.** The two views from a study pass independently through the same frozen BiomedCLIP image encoder. Normalize the two 512-dimensional vectors, average them equally, and normalize the average. Apply bias-free \(W\) with shape 512 × 512, then normalize again. The frozen text encoder embeds each candidate's Findings and Impression. The dot product of the unit image and report vectors is their cosine similarity. Return the highest-scoring reports from the gallery.
 
-**训练。** 每个训练查询对应一张候选报告分数表。用原报告与候选的语义相似度构造基础分布，再用 CheXbert 的 13 类发现奖励相同极性、惩罚相反极性，构造临床调整后的分布。两个分布按设定比例混合作为软目标。模型对自己的图像–候选相似度做 softmax，再以交叉熵拟合软目标。反向传播从候选相似度回到 \(W\)。[原训练记录](../../clinical_training_20261120/D.md) · [Final D 权重与评估入口](../../retrieval/final_model.py)
+**Training.** Form a semantic distribution by comparing the reference with eligible candidate reports. Form a second distribution that also rewards matches and penalizes reversals on 13 CheXbert findings. Mix them into a soft target. Cross-entropy fits the softmax of the image–candidate scores to that target. Backpropagation updates \(W\). [Original training record](../../clinical_training_20261120/D.md) · [Final D loader](../../retrieval/final_model.py)
 
-**数据和指标。** 原 TRAIN 有 2,362 例双视图检查。部分新实验为避免与 VAL 同文，将最终拟合样本缩至 2,003 例。单视图扩充使用 366 例已审计的额外 TRAIN 病例，记录每例实际存在的视图。主要内容指标使用 507 例 VAL 或原 507 例历史 TEST 的首位报告，评估时排除同组与同文的候选。CheXbert 的四个状态为未提及、阳性、明确阴性、不确定。临床一致性为 \((\text{阳性保留率}+\text{明确阴性保留率}-\text{阳性转阴性率}-\text{阴性转阳性率})/2\)。RadGraph ER F1 按保存的官方评分检查实体文字、实体状态和关系是否存在。两者是自动报告比较。参考报告的标签和图谱提供训练监督与事后评估。推理中的候选标签、图谱属于候选报告索引。 [数据和图库代码](data.py) · [历史 TEST 评分](../fusion_residual/test_eval.py)
+**Cohort and scoring.** Original TRAIN contains 2,362 paired studies. Several follow-ups use 2,003 fitting cases after excluding texts shared with VAL. Single-view variants add 366 audited TRAIN cases and record the available views. The 507-query VAL and historical TEST comparisons score the first eligible report after excluding same-group and identical-text candidates. CheXbert labels each finding as unmentioned, positive, explicitly negative, or uncertain. Clinical agreement averages the two preservation rates and subtracts the mean of both explicit reversal rates. RadGraph ER F1 checks entity text, state, and relation presence. Reference labels and graphs support training and evaluation, while candidates can be indexed before inference. [Data and gallery](data.py) · [Historical TEST scoring](../fusion_residual/test_eval.py)
 
-下文的 **PCA** 是把高维向量压缩到训练集最主要的方向。**白化**把不同方向的波动调到更接近的尺度。**岭回归**在线性拟合时限制系数幅度；加上相似度核后，它还能用训练样本之间的相似度估计新样本的输出。
+PCA compresses a feature vector to directions of greatest variance in TRAIN. Whitening approximately equalizes feature variance across directions. Ridge regression fits coefficients with a magnitude penalty. Kernel ridge regression applies the same principle to similarities among training samples.
 
-## 最后汇报里最值得对照的四个版本
+## Four tested alternatives
 
-![最后四个关键实验的实现流程](method_diagrams/02_key_models.png)
+![Four retrieval variants](method_diagrams/02_key_models.png)
 
-### 学习胸片间相似度
+### Learn a similarity metric between studies
 
-先拼接正、侧位成 1,024 维，使用仅在 TRAIN 拟合的 PCA 降到 192 维，再训练一层 \(192\rightarrow96\) 的线性投影。训练单位是**两例胸片**。两例对应的报告如果有相近的图谱、能保留彼此阳性且少矛盾，就给它们更大的软目标权重。对影像之间的余弦分数做交叉熵，梯度更新这个 96 维投影。
+Concatenate the views into 1,024 dimensions, apply PCA fitted on TRAIN to get 192, and learn a \(192\rightarrow96\) projection. Each pair of training studies receives a higher soft target if their reports overlap structurally, preserve positives, and have fewer contradictions. Cross-entropy on image cosine scores updates the projection.
 
-新胸片在这个空间里找到 115 例最相近的 TRAIN 胸片。用温度 0.085 的 softmax 把距离变成投票权重。对每份候选报告，把这 115 份训练报告与候选之间的图谱匹配与临床相容性做加权平均。锁定版本用 **0.25 × 图谱票 + 0.065 × 临床票**。例如，与输入胸片最像的训练病例多报告积液，含对应阳性表述的候选就有机会获得更多支持。历史 TEST 为 **48.27% / 34.15%**。[训练与投票代码](supervised_neighbors.py)
+At inference, find the 115 nearest TRAIN studies. Apply softmax with temperature 0.085 to obtain vote weights. Each candidate gets a weighted mean of graph agreement and clinical compatibility with the neighbor reports. The locked score is **0.25 × graph vote + 0.065 × clinical vote**. For example, several nearby reports mentioning pleural effusion can support a candidate with the same finding. Historical TEST scores are **48.27% / 34.15%**. [Training and voting code](supervised_neighbors.py)
 
-### 原图局部差值
+### Native-image region differences
 
-每张图除了原 224 预处理的全图编码，还提取保留比例的补边全图和四个重叠局部裁剪（左上、右上、左下、右下）。每个局部约覆盖补边方图边长的 2/3，在原始像素上裁剪后分别缩到 224，再单独通过同一编码器。最终版本保留四块的平均、**左边块减右边块**和**上边块减下边块**的信息。两侧差值来自裁剪位置和特征向量，表示模型可利用的相对变化。
+Encode the default crop, a padded aspect-ratio-preserving full image, and four overlapping native-resolution crops per view. Each crop spans about two thirds of the padded square width and is resized to 224 before encoding. The representation combines the mean of the four crops with feature differences between left and right and between top and bottom.
 
-原中心特征做 192 维 PCA，补边和裁剪特征做 112 维 PCA。两部分归一化后按 0.80、0.60 缩放，拼成 304 维，再用同样的病例相似度损失学习到 96 维。三个随机种子的相似度取平均。最后仍是训练病例投票，锁定组另保留一小项原 D 相似度。VAL **52.54% / 35.25%**，历史 TEST **46.96% / 34.25%**。 [裁剪代码](native_crops.py) · [训练代码](native_multiscale_metric.py)
+Apply 192-D PCA to center-crop features and 112-D PCA to padded and regional features. Normalize and scale them by 0.80 and 0.60 before concatenating to 304 dimensions and learning a 96-D image metric. Average three seeds and use neighbor voting with a small Final D term. VAL is **52.54% / 35.25%** and historical TEST is **46.96% / 34.25%**. [Crop code](native_crops.py) · [Training code](native_multiscale_metric.py)
 
-### 双视图临床共享表示
+### Shared clinical representation for both views
 
-在 TRAIN 将正位向量、侧位向量、报告向量以及临床标签和图谱的数值表示放到同一学习过程。先把各输入中心化并做带正则的白化，再对拼接矩阵做 SVD，得到 90 维共享方向。报告信息帮助决定哪些正、侧位方向应该共享。推理只把两张图投影进这个空间，再平均、归一化。对照版会再拼回原图像的 PCA 向量，锁定版只用 90 维共享特征。
+Center and whiten the TRAIN frontal, lateral, and report features and numeric clinical and graph features with regularization. Apply SVD to their concatenation to obtain 90 shared directions. Report signals help choose which image directions are shared. At inference, project the two images, average, and normalize. A comparison concatenates the original image PCA vector, while the locked version uses the 90-dimensional shared feature alone.
 
-随后仍训练 96 维病例距离（线性映射的输出维数），由相似病例的报告投票。这里的 90 是共享表示宽度，96 是后续距离投影宽度。历史 TEST **47.47% / 34.86%**，RadGraph 最接近目标，但阳性保留率为 **25.81%**。 [共享空间与对照代码](shared_view_metric.py)
+Learn a separate 96-dimensional image distance projection and retrieve using study votes. Historical TEST scores are **47.47% / 34.86%**, with **25.81%** positive preservation. [Shared space and controls](shared_view_metric.py)
 
-### 局部短语匹配
+### Local graph phrase matching
 
-把正、侧位的 BiomedCLIP 图像特征各池化为 16 个区域。把候选报告拆成带状态与关系标记的 RadGraph 短语，用同一个文本编码器编码短语。图像和短语先用 TRAIN 拟合的 PCA 降到 96 维，再分别投影到 64 维。模型找出最能支持每个短语的区域，将局部匹配与全图匹配一起用于预测图元素存在概率。训练使用整份 TRAIN 报告里的元素是否出现，损失是加权二元交叉熵。
+Pool 16 regions per view and encode candidate RadGraph phrases with assertion states and relations. Apply TRAIN-fitted PCA to 96 dimensions and learned projections to 64. Use the best supporting region with global match evidence to predict element presence. Train on graph element labels from the full TRAIN reports with weighted binary cross-entropy.
 
-解剖版额外读取 `located_at`，要求观测短语及其解剖短语在同一区域得到支持。锁定测试的是 VAL 双指标余量更大的未加解剖约束版。其打分为 **0.35 × D 分数 + 预计图谱重合 + 0.16 × 预计临床相容性**。历史 TEST **44.76% / 34.71%**，且 **79.88%** 查询返回同一份首位报告。 [训练代码](localized_phrases.py) · [锁定推理](replay_localized_phrases.py)
+The anatomic variant matches located_at findings and anatomy in the same region. The locked test uses the unrestricted variant with stronger joint VAL performance. Its score is **0.35 × D score + expected graph overlap + 0.16 × expected clinical compatibility**. Historical TEST is **44.76% / 34.71%**, and **79.88%** of queries return one first-ranked report. [Training code](localized_phrases.py) · [Locked inference](replay_localized_phrases.py)
 
-## 直接从图像与文本提取证据的方法
+## Direct image and text evidence
 
-![全局、区域和图元素三种证据路径](method_diagrams/03_image_evidence.png)
+![Global, regional, and graph evidence](method_diagrams/03_image_evidence.png)
 
-四种方法的详细训练流程图分别标出了输入、监督、损失和拟合位置。
-[全图与局部影像提示](method_diagrams/training/01_local_prompts.png) · [按发现校准概率融合](method_diagrams/training/02_probability_fusion.png) · [末层注意力 LoRA](method_diagrams/training/03_attention_lora.png) · [全图与区域统计探针](method_diagrams/training/04_regional_statistics_probe.png)
+The detailed training diagrams include local IU X-Ray examples. Generate them with [draw_training_diagrams.py](draw_training_diagrams.py) after preparing the dataset manifest.
 
-| 实验 | 具体实现 |
+
+| Experiment | Implementation |
 |---|---|
-| 区域–句子匹配：冻结版、训练版 | 从最后图像 token 池化每视图 16 块，报告按句子编码。每句与 32 块逐一比相似度，再按最有支持的区域或平滑池化汇总。冻结版直接用原区域与句子向量；训练版学习低秩残差投影，在原 D 排名靠前和 TRAIN 中医学相容的候选上，用语义、极性与 RadGraph 混合软目标训练交叉熵。评分加回原 D 的候选分数。 [模型](model.py) · [训练与对照](regional.py) |
-| 全图预测 RadGraph 图元素 | 用拼接或融合后的影像向量拟合多输出岭回归。每个输出预测一个训练词表内的图元素，键由实体短语、状态和关系存在标记组成。模型也估计报告图谱大小。通过候选实际包含的元素，计算预计交集，再用预测图谱大小和候选大小归一化。部分设置扣除元素在训练集的普遍出现概率。 [图元素模型](graph_atoms.py) |
-| 图元素 + 临床发现 | 上一行的预计图谱分数，再加图像对 13 类发现的预测。候选标签与图像证据同极性时加分、相反时扣分。已锁定的历史测试版本对 D 前 140 个合格候选应用 `D + 0.4×图谱 + 0.085×临床证据`。 [代码](atom_experiment.py) |
-| 区域预测图元素 | 全图小头与区域小头联合预测。后者对每个元素的区域分数做平滑最大池化，得到对局部证据敏感的存在分数。用训练报告的元素标签做加权 BCE。与短语模型相比，这个版本的元素输出来自固定词表分类头；短语模型把元素的 BiomedCLIP 文本向量显式送入匹配。 [代码](spatial_atoms.py) |
-| 按病例调整图元素权重 | 用双图特征拟合逻辑回归，估计报告会包含至少一项阳性的概率。阳性概率高的病例少依赖通用图谱先验、多依赖针对病例的发现证据。图元素模型仍提供预计 ER 与扣除先验后的分数。 [代码](adaptive_atoms.py) |
-| 视图掩码预测头 | 对可用视图做共享线性变换和小的视图专属缩放、偏置，然后仅在真实存在的视图上求均值。两个头分别输出图元素存在和 13 类四状态标签，损失是图元素 BCE 加 0.4×临床分类损失。双视图和额外 366 例单图两组都试过随机遮掉视图。 [代码](masked_heads.py) |
-| 全图发现预测与局部提示预测 | 同样先从双图预测 13 类发现的四状态。局部版每种发现配一对肯定/否定语句，例如积液阳性提示和肋膈角清晰提示，将文本向量与图像区域比对。用低秩图像适配器加小分类头，优化加权交叉熵及对已知极性的二元损失。最终用发现概率对临床相容性打分，结合邻居图谱票。 [代码](prompt_finding.py) |
-| 发现概率融合 | 来自影像邻居和局部提示的阳性、阴性概率是两组输入；在 TRAIN 折外病例上分别学每类发现的概率混合权重，另做逻辑回归版本（输入两个模型的 log-odds）。这些概率进入候选的保留和矛盾估计，再与图谱票结合。 [代码](finding_probability_fusion.py) |
-| 全图统计、全图与区域统计 | 将全图向量与区域的均值、标准差建成核特征。局部统计包括整图和 2×2 分区，用多输出岭回归估计阳性/阴性。两种读出替换同一近邻排序中的临床信号。加区域的 VAL 临床一致性 53.23%、图谱 34.02%。 [代码](region_moments.py) |
-| 冻结视觉尾部、末层注意力 LoRA | 对照冻结图像末层，只训练发现和图元素头。LoRA 版在最后一个视觉 Transformer block 的 Query、Value 加秩 8 更新，文本编码器与主干其余权重冻结。13 类发现分类、明确极性、180 个常见图元素和原向量保持共同参与损失。报告最终仍由预计发现与邻居图谱信号选择。 [代码](clinical_visual_tail.py) |
-| 双端残差映射、矛盾负样本、共享白化 | 从原投影特征出发，为图像或图像和报告两端加接近恒等的残差投影。逐级比较只学图像、两端同时学、加入报告–报告图谱监督和「图谱相近但临床矛盾」的难负样本。白化版本先用训练特征估计两端共享的均值和变换。排序使用新表示的图文分数。 [代码](joint_residual_metric.py) |
+| Region–sentence matching | Pool 16 final-token regions per view and encode report sentences. Score every sentence against all 32 regions and aggregate by max or smooth pooling. The frozen comparison uses the original vectors. The learned version adds low-rank residual projections trained with semantic, polarity, and RadGraph targets on high-ranked and compatible TRAIN candidates. Add the score to Final D. [Model](model.py) · [Training and controls](regional.py) |
+| Global graph element prediction | Fit a multi-output ridge regressor on fused or concatenated view vectors. Predict element presence and graph size. Each element is keyed by phrase, status, and relation presence. Estimate the intersection with the candidate graph and normalize by predicted and candidate graph size. Some settings subtract the TRAIN element prior. [Code](graph_atoms.py) |
+| Graph elements and findings | Add predicted support for 13 findings to the graph element score. Reward aligned candidate polarity and penalize reversals. The locked test reranks Final D's top 140 eligible reports using D + 0.4 × graph + 0.085 × clinical evidence. [Code](atom_experiment.py) |
+| Regional graph element prediction | Predict graph elements from global and regional heads. Smooth max pooling over regions emphasizes supporting evidence. Weighted BCE uses the training report's fixed-vocabulary element labels, while the phrase model uses explicit BiomedCLIP text embeddings. [Code](spatial_atoms.py) |
+| Per-study graph weighting | Fit logistic regression on dual-view features to predict whether the report has a positive finding. Higher probabilities emphasize case-specific support over the generic graph prior. Element predictions supply expected ER and prior-adjusted scores. [Code](adaptive_atoms.py) |
+| View-masked prediction head | Apply a shared projection with small view-specific scale and bias terms, then average the available views. Train graph predictions by BCE and 13 four-state findings by classification loss weighted by 0.4. Compare view masking on paired studies with adding 366 single-view studies. [Code](masked_heads.py) |
+| Global and local image prompts | Predict four states per finding. The local model matches region vectors with positive and negative textual prompts. A low-rank adapter and small head train with weighted cross-entropy and a binary loss on explicit polarity. Combine expected clinical agreement with neighbor graph votes. [Code](prompt_finding.py) |
+| Calibrated finding probability fusion | Learn a separate mixture of neighbor and prompt predictions for the positive and negative state of each finding on out-of-fold TRAIN data. A logistic stacking control uses both models' log odds. Combine candidate preservation and reversal estimates with graph votes. [Code](finding_probability_fusion.py) |
+| Global and regional statistics | Form kernels from full-image features and regional means and standard deviations, including statistics by quadrant. Multi-output ridge regression predicts positive and negative states for the same neighbor ranking. The regional version reaches 53.23% clinical agreement and 34.02% RadGraph ER on VAL. [Code](region_moments.py) |
+| Frozen visual tail and attention LoRA | Train finding and graph heads with the visual tail frozen or add rank-8 updates to the query and value matrices in the last visual block. The loss covers 13 finding states, explicit polarity, 180 graph elements, and preservation of the original embedding. Rank using finding predictions and neighbor graph evidence. [Code](clinical_visual_tail.py) |
+| Residual mappings and shared whitening | Add near-identity residual projections to the image side or both modalities. Compare image-only training, dual projection, graph supervision, contradictory hard negatives, and shared whitening learned from TRAIN. Rank by the resulting image–report scores. [Code](joint_residual_metric.py) |
 
-## 用训练病例传递证据的方法
+## Reasoning from similar studies
 
-![从输入胸片到训练病例，再到报告排序](method_diagrams/04_neighbor_vote.png)
+![Image-to-study matching and report voting](method_diagrams/04_neighbor_vote.png)
 
-| 实验 | 具体实现 |
+| Experiment | Implementation |
 |---|---|
-| 冻结向量找邻居，可加原 D | 用原两视图向量的余弦距离，另试训练协方差白化。找到近邻后，让相似训练病例的报告给候选投票。试了是否扣除候选在 TRAIN 上的普遍图谱得分、是否加原 D 的余弦分数。 [代码](neighbor_reports.py) |
-| 学习病例相似度，与冻结近邻对照 | 与上一行共享病例投票流程。额外训练 192→96 的影像投影，监督是病例报告间的临床相容性和精确图谱吻合，训练 batch 平衡抽到有阳性与无阳性的病例。也独立选定了冻结向量的最近邻对照。 [代码](supervised_neighbors.py) |
-| 随机遮挡和单视图扩充 | 两条视图各有投影，用可用视图掩码合并。训练时随机去掉一张图，用对比软目标和完整视图保持损失学习。三组分别为仅双图、单图只加入训练、单图同时加入训练与投票邻居库。候选报告图库与查询条件一致。 [代码](masked_neighbors.py) |
-| 共享距离、分开学习图谱与临床距离 | 分开版训练偏结构与偏极性的两套影像距离；共享版用同一套。每种都比了直接近邻平均、核岭回归传播、给两者做混合。核回归使用 TRAIN 病例之间相似度的矩阵和查询到 TRAIN 的相似度预测候选的图谱效用与标签概率。锁定的共享核回归 TEST 为 45.72% / 34.51%。 [代码](dual_metric_neighbors.py) |
-| 按发现学习独立影像距离 | 共享一个影像映射，同时给每类发现加低秩的专属度量。训练比较明确阳性与明确阴性的病例，推理也分别累积每一类的两种证据。是否被明确提及的概率来自原邻居模型，再与新的条件极性概率结合。图谱仍用原影像邻居投票。 [代码](finding_conditional_neighbors.py) |
-| 用报告排名训练影像投票 | 保留原病例距离作初始化，再学习残差。TRAIN 把不同报告组轮换为查询、投票者和候选。梯度从候选排序的软目标交叉熵与预期损失，经过可导的 softmax 病例票回到影像投影。这与先学病例距离、再用固定距离投票的区别在于训练能看到排序端的后果。 [代码](report_vote_training.py) |
-| `Problems` 训练监督与匹配对照 | 在同一个病例投影上加一个辅助预测头，训练时从影像预测已知 TRAIN 报告的 Problems 索引标签，辅以原图谱与临床对比学习。推理保留影像相似度和报告投票。三种子无辅助监督对照锁定后 TEST 为 45.58% / 33.82%。 [代码](index_supervised_neighbors.py) |
-| 候选报告的支持、矛盾原型 | 对每份候选先用 TRAIN 中相容报告的图像生成多个视觉原型；矛盾版另外用图谱相近但有明确极性冲突的病例建立原型。推理比较查询属于这些影像原型的支持程度，可以加回原 D。首位分布更分散，VAL 两项主指标下降。 [代码](report_prototypes.py) |
-| 视图共享表示、原图多尺度 | 仍使用同一病例投票。原图多尺度改变 BiomedCLIP 看到的像素范围；共享表示改变两条视图进入病例距离前的坐标空间。两种训练细节和锁定版本见上面的四模型图。 [原图多尺度](native_multiscale_metric.py) · [共享表示](shared_view_metric.py) |
+| Frozen neighbors with optional Final D score | Find neighbors by cosine in the original dual-view space, with or without covariance whitening. Their reports vote for candidates. Compare subtracting a TRAIN graph prior and adding the Final D cosine score. [Code](neighbor_reports.py) |
+| Learned study similarity | Keep the voting setup and train a 192→96 image projection using graph and clinical matches between reference reports. Balance TRAIN batches with and without positives. Select a separate frozen-neighbor comparison. [Code](supervised_neighbors.py) |
+| Random masking and single-view data | Use one projection per view and combine available views with a mask. Randomly drop a view in TRAIN and fit contrastive soft targets plus a full-view preservation loss. Compare paired-only data, extra single views in training, and extra single views in both training and the neighbor bank. [Code](masked_neighbors.py) |
+| Shared or separate clinical and graph image metrics | Train one common distance or separate metrics for structure and polarity. Compare neighbor averaging, kernel ridge regression, and blending. Kernel regression uses TRAIN–TRAIN and query–TRAIN kernels to predict graph utility and finding probabilities. The shared kernel reaches 45.72% / 34.51% on historical TEST. [Code](dual_metric_neighbors.py) |
+| Finding-specific image distances | Add low-rank per-finding metrics to a shared projection and train on explicit positive and negative examples. Combine the base neighbor model's mention probability with new conditional polarity estimates. Graph votes still use the original neighbors. [Code](finding_conditional_neighbors.py) |
+| Report-trained study voting | Initialize from the learned study metric and train a residual. Rotate separate report groups through queries, voters, and candidates. Soft ranking cross-entropy and expected loss backpropagate through softmax vote weights to the image projection. [Code](report_vote_training.py) |
+| Problems metadata supervision | Add an auxiliary head that predicts the known TRAIN Problems labels from images, alongside the clinical and graph contrastive loss. Inference uses the image distance and votes. The matched three-seed control reached 45.58% / 33.82% on TEST. [Code](index_supervised_neighbors.py) |
+| Candidate support and contradiction prototypes | Build visual prototypes from compatible TRAIN studies and optionally from graph-similar but contradictory studies. Score how strongly the query image supports each candidate and optionally add the Final D score. Rankings diversify, while both primary VAL metrics decline. [Code](report_prototypes.py) |
+| Shared view space and native crops | Keep the same study-voting strategy while changing either the feature coordinate system or the image regions supplied to BiomedCLIP. [Crops](native_multiscale_metric.py) · [Shared view features](shared_view_metric.py) |
 
-## 直接学习候选质量和对排序再做判断
+## Candidate quality prediction and reranking
 
-![候选质量回归、重排与选择器](method_diagrams/05_rank_and_choose.png)
+![Candidate regression, reranking, and selection](method_diagrams/05_rank_and_choose.png)
 
-| 实验 | 具体实现 |
+| Experiment | Implementation |
 |---|---|
-| 直接学习报告匹配质量，可加原 D | 构造 TRAIN 病例与候选报告的得分矩阵，目标分别为精确 ER、阳性净保留和明确阴性净保留。核岭回归在图像侧用双图相似度、报告侧用文本、图谱和发现状态相似度，同时拟合矩阵两边。推理可以单用估计的质量，也可以合并原 D 分数。岭回归直接求解线性方程。 [代码](pair_utility.py) |
-| 保留极性的实体语义核与精确对照 | 用 BiomedCLIP 编码去重后的 RadGraph 短语，分别在肯定、否定、不确定、解剖及关系标记对应的槽位聚合。候选报告核混合精确元素和语义近似；目标仍报告精确 ER 与临床一致性。精确对照使用原词项重合。 [短语缓存](entity_cache.py) · [训练代码](typed_graph_kernel.py) |
-| 联合排序、临床约束 | 将直接回归来的临床净保留分、直接图谱分和全图图元素预测分按查询尺度标准化后组合。临床约束版只让预计临床分接近最佳的报告进入最后排序。另外逐一比较双视图与在同一配置下加入 366 例单图，单图输入核只使用可用视图。 [联合排序](joint_utility.py) · [数据对照](augment_utility.py) |
-| 候选背景分数校准、加临床筛选 | 对每份候选，用 TRAIN 图像算普遍能获得多高的原 D 或预计图谱分。排序考虑当前病例比背景高多少，也保留可选择的图谱先验项。临床筛选版用 D 的首位结果作最低预计临床质量的参考。 [代码](utility_calibration.py) |
-| 按报告类型调整图谱分数 | 用 TRAIN 的图谱向量与带符号临床标签聚类。另训图像分类器预测输入属于每一类的概率；用这些概率混合各报告类型对候选的平均 ER 支持，再结合病例特定元素分。 [代码](conditional_graph_prior.py) |
-| 学习排序层 | 用 TRAIN 折外候选的图谱估计、预计阳性和阴性保留、D 等信号训练小型 MLP。用真实参考报告算候选的软排序目标；额外惩罚同一小批的概率质量都集中到一份候选。三个种子的排序 logits 平均后取最高。 [代码](learned_ranker.py) |
-| 按病例选择策略 | 四个分支各给出一个候选，分别侧重直接质量+D、加权联合、临床约束与预计图谱。把输入影像与四个候选的比分、标签数量拼接，在 TRAIN 折外预测上拟合多输出岭回归，估计每个分支的实际临床与图谱效用。推理按最高预测效用选分支。历史 TEST 48.17% / 33.56%，最高频报告占 29.39%。 [代码](specialist_router.py) |
-| 预测保留与极性错误再选择 | 仍使用上述四个候选；将图像、报告向量和跨分支分数送入小型网络，预测 ER、阳性保留、阴性保留以及两类翻转五项。TRAIN 用软排序交叉熵和按候选相对误差的回归损失。最终按五项组合打分。 [代码](finding_router.py) |
-| 候选两两比赛、加权、临床过滤 | 六个候选来源分别为 D、图元素估计、近邻图谱、联合发现、正位、侧位，各取前两份去重。使用区域与句子分数、各分支分数差和临床标签做两两特征。TRAIN 的真实 ER＋临床结果决定哪一份胜出，逻辑回归学胜负概率；推理选平均胜率最高的报告。加权版提高同标签但分支排序相冲突的对子的训练权重，过滤版先排掉预计临床分偏低的候选。 [代码](candidate_tournament.py) |
+| Direct match quality | Fit a two-sided kernel ridge model to the TRAIN image–candidate matrix using exact ER and net positive and negative preservation targets. The image kernel uses dual-view features and the report kernel uses text, graph, and finding features. Use predicted quality alone or with Final D. [Code](pair_utility.py) |
+| Assertion-aware semantic graph kernel | Encode deduplicated phrases with BiomedCLIP and aggregate separately for positive, negative, uncertain, anatomic, and relational labels. Mix exact and semantic overlap in the report kernel. The control uses exact elements. Training targets remain exact ER and clinical agreement. [Phrase cache](entity_cache.py) · [Training code](typed_graph_kernel.py) |
+| Joint ranking with clinical constraints | Combine query-normalized direct clinical and graph estimates with global graph-element predictions. The constrained setting restricts candidates to reports close to the best predicted clinical match. Compare paired data with adding 366 single-view studies using available-view kernels. [Joint ranking](joint_utility.py) · [Data comparison](augment_utility.py) |
+| Candidate calibration and clinical filter | Estimate each report's usual Final D or graph score across TRAIN images and measure support above this background. A clinical filter uses the predicted agreement of Final D's first report as a reference. [Code](utility_calibration.py) |
+| Report-type graph prior | Cluster TRAIN graphs and signed labels. Predict report-type probabilities from images and weight the average graph agreement of each type. Add case-specific graph element evidence. [Code](conditional_graph_prior.py) |
+| Learned ranker | Train a small MLP on out-of-fold TRAIN graph estimates, predicted preservation, and D scores. Predict the soft ranking targets from the reference reports and penalize probability concentration on one report across queries. Average logits across three seeds. [Code](learned_ranker.py) |
+| Per-study strategy selection | Four branches nominate reports using direct quality plus D, joint ranking, clinical filtering, or expected graph match. Multi-output ridge regression uses image features, branch scores, and label counts from out-of-fold TRAIN predictions to estimate each branch's quality. Select the highest estimate. Historical TEST is 48.17% / 33.56%, with a 29.39% most frequent top-1 share. [Code](specialist_router.py) |
+| Select by predicted preservation and reversals | Use the same four candidates. A small network predicts ER, positive and negative preservation, and both reversal rates from the images, reports, and branch scores. Fit TRAIN soft ranking and per-candidate relative regression targets. Rank by the combined estimates. [Code](finding_router.py) |
+| Pairwise candidate comparison | Deduplicate the top two reports from each of six sources, including D, graph elements, neighbors, joint findings, frontal, and lateral scoring. Train logistic regression on pairwise score differences, local matching, and labels with reference ER and clinical agreement as supervision. Rank by mean win probability. Variants upweight disagreements among reports with shared labels or apply a clinical filter. [Code](candidate_tournament.py) |
 
-## 更早的对照如何接到这张图上
+## Earlier matched comparisons
 
-ABCD 是今天实验的参照。A 用冻结正位向量，C 用冻结双图，B 在正位向量上训练线性投影，D 在融合后的双图向量上训练线性投影。固定融合比与残差的较早实验保持原 D 第二步的位置，在 (W) 前改正侧位权重，或在 (W) 后加小残差层。较早的 RadGraph 指导实验直接改变 (W) 的软目标。临床发现重排和候选校准作用在排序后端；两种 Top‑5 多样性实验固定第一个结果，再为第二至第五名选择更互补的报告。 [ABCD 与融合](../fusion_residual/RESULTS.md) · [RadGraph 训练](../radgraph_guided/experiment.py) · [发现与多样性](../finding_aware_retrieval/RESULTS.md)
+A and C are the frozen frontal and dual-view controls. B and D train a linear projection on frontal and fused embeddings, respectively. The earlier fusion and residual experiments change the weights before W or add a branch after it. RadGraph supervision changes the training objective. Finding-aware calibration adjusts scores after retrieval, while the top-five variants preserve rank 1 and diversify ranks 2–5. [Fusion and residuals](../fusion_residual/RESULTS.md) · [RadGraph supervision](../radgraph_guided/experiment.py) · [Finding-aware ranking](../finding_aware_retrieval/RESULTS.md)
 
-## 结果如何对应实现
+## Results by implementation
 
-| 同一历史 TEST 上的模型 | 临床一致性 | RadGraph ER F1 | 阳性保留 |
+| Model on historical TEST | Clinical agreement | RadGraph ER F1 | Positive preservation |
 |---|---:|---:|---:|
-| 原 Final D | 45.32% | 31.01% | 32.26% |
-| 学习胸片间相似度 | **48.27%** | 34.15% | 29.84% |
-| 原图局部差值 | 46.96% | 34.25% | 28.63% |
-| 双视图临床共享表示 | 47.47% | **34.86%** | 25.81% |
-| 局部短语匹配 | 44.76% | 34.71% | 19.35% |
+| Final Model D | 45.32% | 31.01% | 32.26% |
+| Learned image similarity | **48.27%** | 34.15% | 29.84% |
+| Native region differences | 46.96% | 34.25% | 28.63% |
+| Shared clinical view representation | 47.47% | **34.86%** | 25.81% |
+| Local phrase matching | 44.76% | 34.71% | 19.35% |
 
-原图局部差值在 VAL 的临床一致性达到 52.54%，TEST 是 46.96%。双视图临床共享表示的 TEST 图谱分最高，但阳性保留比 D 低 6.45 个百分点。两个自动指标需要和阳性保留一起看，例如输出报告的部分结构更匹配，仍可能遗漏原报告提到的积液。一份通用报告还可能被反复选中，局部短语模型的 TEST 首位集中度就是 79.88%。[逐项实验结果](RESULTS.md) · [全部模型评分](comparison/model_scores.csv) · [历史 TEST 对比图](comparison/test_models.png)
+Native region differences fell from 52.54% VAL clinical agreement to 46.96% on TEST. The shared view representation has the highest historical TEST ER F1 in this group and preserves positives 6.45 percentage points less often than Final D. The phrase model returns the same report first for 79.88% of TEST queries. Read graph and clinical scores alongside positive preservation and concentration. [Detailed results](RESULTS.md) · [Model scores](comparison/model_scores.csv) · [Historical TEST chart](comparison/test_models.png)

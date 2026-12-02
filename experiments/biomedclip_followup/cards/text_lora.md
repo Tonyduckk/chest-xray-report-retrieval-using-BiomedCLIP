@@ -1,25 +1,25 @@
-# 低秩微调 BiomedCLIP 文本最后一层投影
+# LoRA on the final BiomedCLIP text projection
 
-实验名为 `text_lora`。所用基础模型为 BiomedCLIP ViT-B/16 + PubMedBERT，图像输入为成对正位及侧位胸片。
+Experiment `text_lora` uses BiomedCLIP ViT-B/16 and PubMedBERT with paired frontal and lateral radiographs.
 
-## 架构与训练
+## Architecture and training
 
-在 BiomedCLIP 文本投影的最后一个线性层加入低秩增量，同时训练图像 W。
+Learn a low-rank update to BiomedCLIP's final text projection together with image-side W.
 
-训练包含 2,362 个检查。最终训练步数为 550，批大小为 64。基础线性头使用 AdamW，默认学习率为 0.000150562532，默认权重衰减为 5.12306503e-05。下表的设置可覆盖这些默认值。
+Training uses 2,362 studies, 550 updates, and batches of 64. The base linear head uses AdamW with default learning rate 0.000150562532 and default weight decay 5.12306503e-05. The selected configuration can override these defaults.
 
-训练以全文语义与 13 类报告判断的一致性构建软目标。不同方法如何修改该目标、特征或排序记录如下。
+The soft training targets combine full-report semantics and agreement across 13 findings.
 
-| TRAIN 选中参数 | 值 |
+| TRAIN-selected parameter | Value |
 | --- | --- |
 | family | text_lora |
 | id | text_lora_2 |
 | rank | 12 |
 | tail_lr | 0.00055 |
 
-## 三折 TRAIN 内比较
+## Three-fold comparison within TRAIN
 
-| 配置 | 超参数 | 步数 | 临床分 | 阳性保留 | 教师余弦 | 最常见首位占比 |
+| Configuration | Hyperparameters | Updates | Clinical agreement | Positive preservation | Teacher cosine | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
 | text_lora_1 | rank=4, tail_lr=0.0002 | 250 | 0.4007 | 24.4% | 0.9538 | 36.4% |
 | text_lora_1 | rank=4, tail_lr=0.0002 | 550 | 0.4298 | 28.2% | 0.9525 | 44.4% |
@@ -28,15 +28,15 @@
 | text_lora_2 | rank=12, tail_lr=0.00055 | 550 | 0.4342 | 28.1% | 0.9530 | 42.1% |
 | text_lora_2 | rank=12, tail_lr=0.00055 | 950 | 0.4167 | 27.3% | 0.9508 | 35.2% |
 
-## 507 个 VAL 检查
+## VAL results on 507 studies
 
-| 种子 | 临床分 | 阳性保留 | 明确阴性保留 | RadGraph ER F1 | BERTScore F1 | 最常见首位占比 | 整库 UID R@5 |
+| Seed | Clinical agreement | Positive preservation | Explicit-negative preservation | RadGraph ER F1 | BERTScore F1 | Most frequent top-1 share | Full-gallery UID R@5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 42 | 0.4470 | 30.4% | 80.1% | 0.2838 | 0.8990 | 33.7% | 3.4% |
 | 43 | 0.4871 | 34.3% | 79.4% | 0.2811 | 0.8964 | 27.0% | 2.6% |
 | 44 | 0.4844 | 36.1% | 81.0% | 0.2865 | 0.8993 | 24.9% | 3.2% |
 | 45 | 0.4961 | 40.4% | 78.4% | 0.2700 | 0.8959 | 34.7% | 3.2% |
 
-四种子临床分均值为 **0.4787 ± 0.0217**，± 为样本标准差。
+Clinical agreement across four seeds is **0.4787 ± 0.0217** (mean ± sample standard deviation).
 
-[全部四份权重和训练集统计量](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/models/text_lora) · [逐病例首位报告和分数](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/text_lora__42_report_scores.csv)
+Local checkpoints and TRAIN statistics (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/models/text_lora`) · Local per-query report scores (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/text_lora__42_report_scores.csv`)

@@ -1,4 +1,4 @@
-"""加载冻结的 BiomedCLIP，定义唯一要训练的层及 TA 要求的对比目标。"""
+"""Load frozen BiomedCLIP and define the linear adapter and contrastive objective."""
 
 import json
 from pathlib import Path
@@ -13,7 +13,7 @@ from ..utils import device
 from ..protocol import training_spec
 
 
-# 使用官方模型卡的本地配置加载方式；只在调用时下载，不在 import 时下载。
+# Use the model card's local configuration and download assets when called.
 def load_encoder(cfg, *, revision=None, target_device=None):
     """
     Load the paired BiomedCLIP encoders with all parameters frozen.
@@ -44,7 +44,7 @@ def load_encoder(cfg, *, revision=None, target_device=None):
     return model, preprocess, tokenizer, snapshot.name, specification
 
 
-# 初始为恒等变换，所以训练前的 adapter 与 frozen baseline 一致。
+# Initialize W as the identity to start from the frozen baseline.
 class ImageAdapter(nn.Module):
     """Learn an image projection while keeping the pretrained encoders fixed."""
     def __init__(self, dimension=512):
@@ -71,9 +71,8 @@ class ImageAdapter(nn.Module):
         return F.normalize(self.projection(images), dim=-1)
 
 
-# 单方向 image→report InfoNCE：L = -mean_i log exp(s_ii/τ) / sum_j exp(s_ij/τ)。
-# features 已 L2 归一化，点积即 cosine；对角线是正例，batch 其余报告是负例。
-# 没有 hard-negative mining、额外队列或 test negatives。
+# One-way image-to-report InfoNCE with L2-normalized features and cosine logits.
+# The diagonal contains positives and the other reports in the batch supply negatives.
 def contrastive_loss(image_vectors, text_vectors, temperature):
     """
     Compute the image-to-report InfoNCE loss using in-batch negatives.
@@ -129,7 +128,7 @@ def semantic_contrastive_loss(image_vectors, text_vectors, teacher_vectors,
     return (1 - semantic_weight) * paired + semantic_weight * semantic, paired, semantic
 
 
-# checkpoint 必须与当前特征/数据一致，避免不小心对错误 split 评估。
+# Verify that the checkpoint was trained on the matching features and cohort.
 def load_adapter(cfg, signature, *, target_device=None):
     """
     Restore the best adapter checkpoint for the current feature set.

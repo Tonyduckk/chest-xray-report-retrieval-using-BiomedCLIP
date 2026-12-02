@@ -24,13 +24,13 @@ FUSIONS = tuple(f"ratio_{share}" for share in FRONT_SHARES)
 NEW_METHODS = (*FUSIONS, "residual")
 ORIGINAL_REPORT = ROOT / "architecture_training_20261120/FINAL_REPORT_RESULTS.md"
 LABELS = {
-    "A": "A · 冻结正位",
-    "B": "B · 正位 + 临床投影",
-    "C": "C · 冻结双图",
-    "D": "D · 当前 Final D",
+    "A": "A · Frozen frontal",
+    "B": "B · Frontal + clinical projection",
+    "C": "C · Frozen dual view",
+    "D": "D · Final Model D",
     **{f"ratio_{share}": f"{share // 10}:{10 - share // 10}" for share in FRONT_SHARES},
-    "ratio_50": "5:5 · 同流程重训",
-    "residual": "5:5 · 加残差",
+    "ratio_50": "5:5 matched retraining",
+    "residual": "5:5 + residual",
 }
 PLOT_LABELS = {
     **{method: method for method in ABCD},
@@ -40,14 +40,14 @@ PLOT_LABELS = {
 }
 
 METRICS = (
-    ("clinical", "临床一致性 ↑", "score"),
-    ("pos_keep", "阳性保留 ↑", "pct"),
-    ("neg_keep", "明确阴性保留 ↑", "pct"),
-    ("pos_flip", "阳性→明确阴性 ↓", "pct"),
-    ("neg_flip", "明确阴性→阳性 ↓", "pct"),
+    ("clinical", "Clinical agreement ↑", "score"),
+    ("pos_keep", "Positive preservation ↑", "pct"),
+    ("neg_keep", "Explicit-negative preservation ↑", "pct"),
+    ("pos_flip", "Positive → explicit negative ↓", "pct"),
+    ("neg_flip", "Explicit negative → positive ↓", "pct"),
     ("RadGraph_ER_F1", "RadGraph ER ↑", "score"),
     ("BERTScore_F1", "BERTScore F1 ↑", "score"),
-    ("concentration", "最高频首位占比 ↓", "pct"),
+    ("concentration", "Most frequent top-1 share ↓", "pct"),
     ("uid_r5", "UID Recall@5 ↑", "pct"),
 )
 TEST_COLUMNS = ("clinical", "pos_keep", "RadGraph_ER_F1", "BERTScore_F1", "concentration", "uid_r5")
@@ -80,7 +80,7 @@ def metric_table(frame, methods, columns):
     mapping = {key: (title, style) for key, title, style in METRICS}
     headings = [mapping[column][0] for column in columns]
     return markdown_table(
-        ["模型", *headings],
+        ["Model", *headings],
         [[LABELS[method], *(display(frame.at[method, col], mapping[col][1]) for col in columns)]
          for method in methods],
     )
@@ -105,7 +105,7 @@ def validation_table(val_rows):
             scores.append(score)
         rows.append([LABELS[method], *scores])
     headings = [mapping[key][0] for key in columns]
-    return markdown_table(["模型", *headings], rows)
+    return markdown_table(["Model", *headings], rows)
 
 
 def paired_table(test, comparisons, nominees):
@@ -133,7 +133,7 @@ def paired_table(test, comparisons, nominees):
                     interval = "—"
                 rows.append([LABELS[candidate], LABELS[baseline], label.rstrip(" ↑↓"),
                              display(delta, style, True), interval])
-    return markdown_table(["候选", "对照", "指标", "配对差值", "95% 区间"], rows)
+    return markdown_table(["Candidate", "Control", "Metric", "Paired difference", "95% CI"], rows)
 
 
 def config_table(selection, inner):
@@ -149,7 +149,7 @@ def config_table(selection, inner):
             LABELS[method], f"{spec['lr']:.6g}", f"{spec['decay']:.6g}", width,
             settings["step"], f"{selected.clinical.iloc[0]:.4f}",
         ])
-    return markdown_table(["模型", "学习率", "权重衰减", "残差隐藏维度", "所选训练步", "TRAIN 内折临床分"], rows)
+    return markdown_table(["Model", "Learning rate", "Weight decay", "Residual width", "Selected step", "TRAIN fold clinical agreement"], rows)
 
 
 def figure(test, nominees):
@@ -225,22 +225,22 @@ def paired_sentence(test, evidence, candidate):
                 and r["metric"] == "clinical"]
     new_score = test.at[candidate, "clinical"]
     delta = new_score - test.at["D", "clinical"]
-    result = f"**{LABELS[candidate]}** 的 TEST 临床分是 **{new_score:.4f}**，相对现用 D **{delta:+.4f}**。"
+    result = f"**{LABELS[candidate]}** achieved TEST clinical agreement of **{new_score:.4f}**, a difference of **{delta:+.4f}** from Final D."
     if matching:
         lower, upper = matching[0]["ci_low"], matching[0]["ci_high"]
-        result += f"配对 95% 区间为 [{lower:+.4f}, {upper:+.4f}]。"
+        result += f" Paired 95% CI [{lower:+.4f}, {upper:+.4f}]."
         if lower <= 0 <= upper:
-            result += "区间包含零。"
+            result += " The interval contains zero."
         if "ci975_low" in matching[0]:
             adjusted_low = matching[0]["ci975_low"]
             adjusted_high = matching[0]["ci975_high"]
-            result += f"考虑同时比较两个候选时，97.5% 区间为 [{adjusted_low:+.4f}, {adjusted_high:+.4f}]。"
+            result += f" The 97.5% interval for comparing two candidates is [{adjusted_low:+.4f}, {adjusted_high:+.4f}]."
     rg = test.at[candidate, "RadGraph_ER_F1"] - test.at["D", "RadGraph_ER_F1"]
     positive = test.at[candidate, "pos_keep"] - test.at["D", "pos_keep"]
     concentration = test.at[candidate, "concentration"] - test.at["D", "concentration"]
     result += (
-        f"RadGraph ER 变化 {rg:+.4f}，阳性保留变化 {positive*100:+.2f} 个百分点，"
-        f"最高频首位占比变化 {concentration*100:+.2f} 个百分点。"
+        f" RadGraph ER changed by {rg:+.4f}. Positive preservation changed by {positive*100:+.2f} percentage points, "
+        f"and the most frequent top-1 share changed by {concentration*100:+.2f} percentage points."
     )
     return result
 
@@ -286,119 +286,119 @@ def main():
     extended_runs = len(extended[["fold", "id"]].drop_duplicates())
     full_fit_losses = pd.read_csv(RUN / "full_fit_losses.csv")
     full_limits = full_fit_losses.groupby(["method", "seed"]).step.max()
-    fit_budget = f"{full_limits.min()} 到 {full_limits.max()}"
-    initial_steps = "、".join(map(str, sorted(initial.step.unique())))
-    extended_steps = "、".join(map(str, sorted(extended.step.unique())))
+    fit_budget = f"{full_limits.min()} to {full_limits.max()}"
+    initial_steps = ", ".join(map(str, sorted(initial.step.unique())))
+    extended_steps = ", ".join(map(str, sorted(extended.step.unique())))
     at_budget = list(inner.loc[inner.step.eq(all_inner.step.max()), "method"])
-    budget_note = "所选检查点均位于测试过的训练步范围内。"
+    budget_note = "All selected checkpoints lie within the evaluated training budgets."
     if at_budget:
-        at_limit = "、".join(LABELS[model] for model in at_budget)
-        budget_note = f"{at_limit} 的最高三折均分出现在训练预算上界。进一步训练可能改变这些候选的结果。"
+        at_limit = ", ".join(LABELS[model] for model in at_budget)
+        budget_note = f"The best three-fold mean for {at_limit} occurred at the maximum training budget. Longer training could change these results."
 
     headline = [
-        "# 双图融合比例与残差连接实验",
+        "# Dual-view fusion weights and residual connections",
         "",
-        "2026 年 11 月 30 日",
+        "2026-11-30",
         "",
-        "## 结论",
+        "## Findings",
         "",
-        "保留当前 Final D。它在 TEST 的临床一致性与阳性保留均领先。两项由 VAL 指定的候选均有少量 RadGraph ER 收益，"
-        "同时阳性保留减少、首位报告更集中，临床分低于 D。",
+        "Final D leads the TEST comparison in clinical agreement and positive preservation. The two VAL-nominated variants produce small RadGraph ER gains, "
+        "with lower positive preservation, greater top-1 concentration, and lower clinical agreement.",
         "",
         paired_sentence(test, pairs, ratio),
         "",
         paired_sentence(test, pairs, residual),
         "",
-        (f"相对本轮 5:5 重训对照，四种子 VAL 平均临床分差值为比例候选 **{ratio_delta:+.4f}**、"
-         f"残差候选 **{residual_delta:+.4f}**。两个候选中，{LABELS[positive_record]} 的 TEST 阳性保留率更高，"
-         f"相对 D 的差值为 **{positive_delta*100:+.2f} 个百分点**。"),
+        (f"Compared with matched 5:5 retraining, mean four-seed VAL clinical agreement changed by **{ratio_delta:+.4f}** for the selected ratio "
+         f"and **{residual_delta:+.4f}** for the residual variant. Of the two candidates, {LABELS[positive_record]} has higher TEST positive preservation, "
+         f"with a difference of **{positive_delta*100:+.2f} percentage points** from Final D."),
         "",
-        (f"完整 TEST 表中，最高临床分来自 **{LABELS[largest]}**。八个不等权比例中，"
-         f"**{LABELS[best_ratio]}** 在 TEST 的临床点估计最高，达到 **{test.at[best_ratio, 'clinical']:.4f}**。"
-         f"相对 5:5 同流程重训的差值为 {best_ratio_pair['delta']:+.4f}，"
-         f"95% 区间 [{best_ratio_pair['ci_low']:+.4f}, {best_ratio_pair['ci_high']:+.4f}]。"
-         "这项事后排序用于描述各个比例的表现，候选身份在查看 TEST 前由 VAL 指定。"),
+        (f"**{LABELS[largest]}** has the highest clinical agreement in the full TEST table. Among the eight unequal fusion weights, "
+         f"**{LABELS[best_ratio]}** has the highest TEST point estimate at **{test.at[best_ratio, 'clinical']:.4f}**. "
+         f"The difference from matched 5:5 retraining is {best_ratio_pair['delta']:+.4f}, "
+         f"with 95% CI [{best_ratio_pair['ci_low']:+.4f}, {best_ratio_pair['ci_high']:+.4f}]. "
+         "This ranking describes TEST performance after the candidate was selected on VAL."),
         "",
         "![IU X-Ray TEST comparison](Fusion_Residual_TEST.png)",
         "",
-        "## 实验设计与训练量",
+        "## Design and training budget",
         "",
-        "以当前 Final D 作为正式比较基线。A 为冻结正位，B 为正位加训练后的临床投影，"
-        "C 为冻结双图均值，D 为双图等权加原有临床投影。另用本轮相同训练流程重训 5:5，从而区分结构变化和重训波动。",
+        "Use Final D as the primary control. A is frozen frontal, B adds a trained clinical projection to frontal features, "
+        "C is frozen dual-view averaging, and D adds the original clinical projection. Matched 5:5 retraining offers a control for retraining variability.",
         "",
-        "比例按正位:侧位表示。分别实验 1:9、2:8、3:7、4:6、6:4、7:3、8:2、9:1。"
-        "每种比例都从恒等初始化独立训练自己的投影矩阵。每幅图先由同一冻结 BiomedCLIP 编码，"
-        "两向量按指定比例加权后做 L2 归一化，再通过 512 × 512 无偏置线性层 W 和 L2 归一化。"
-        "查询向量与预计算的候选报告向量按余弦相似度排序。",
+        "Ratios state frontal and lateral weights in that order. The eight unequal settings are 1:9, 2:8, 3:7, 4:6, 6:4, 7:3, 8:2, and 9:1. "
+        "Each setting trains its own identity-initialized projection. The same frozen BiomedCLIP encoder processes the two radiographs separately. "
+        "The weighted mean is L2-normalized, projected through bias-free 512 × 512 W, then normalized again. "
+        "Cosine scores rank the precomputed candidate report vectors.",
         "",
-        "残差模型采用 5:5，先把投影输出归一化为 z，再计算 L2(z + 0.5 × U(GELU(Vz)))。"
-        "W 从恒等矩阵起步，U 零初始化，使模型训练开始时等价于同样初始化的 5:5 线性模型。"
-        f"W 与残差分支共同训练，残差隐藏维度尝试 64 和 128。最终采用的 {hidden_width} 维无偏置分支"
-        f"增加 {1024*hidden_width:,} 个参数，线性投影本身有 262,144 个参数。两个 BiomedCLIP 编码器都冻结。",
+        "The residual variant uses 5:5 fusion. Let z be the normalized output of W. Compute L2(z + 0.5 × U(GELU(Vz))). "
+        "W starts at the identity and U starts at zero, so the initial ranking matches the equally initialized 5:5 linear model. "
+        f"W and the residual branch train together. Hidden widths are 64 and 128. The selected bias-free branch of width {hidden_width} "
+        f"adds {1024*hidden_width:,} parameters to the 262,144-parameter linear projection. Both BiomedCLIP encoders remain frozen.",
         "",
-        "原 D 的临床软目标继续用于交叉熵训练，由报告语义与 13 类自动标签的明确阳性／阴性一致性构成。"
-        "每种比例搜索四组 AdamW 学习率和衰减，残差对两个隐藏维度分别搜索这四组。"
-        f"在 TRAIN 内做三折，第一阶段检查 {initial_steps} 步。"
-        "第一阶段有 8 个模型的最高三折均分出现在 1800 步。"
-        f"随后为每个模型延长其前两组不同设置，增加 {extended_steps} 步的结果。"
-        "合并两阶段后选择三折平均临床分最高的设置，再用全部 2,362 个 TRAIN 检查和固定的四种子训练。",
+        "Use the original clinical soft-target cross-entropy, combining report semantics and explicit agreement across 13 labels. "
+        "Each ratio searches four AdamW learning-rate and decay settings. The residual searches the same four settings at each width. "
+        f"Three-fold TRAIN selection first evaluates steps {initial_steps}. "
+        "Eight models reached their first-stage highest mean at 1,800 updates. "
+        f"The second stage extends the two leading settings per model and adds steps {extended_steps}. "
+        "Combine both stages to choose by mean fold clinical agreement, then train on all 2,362 TRAIN studies using four fixed seeds.",
         "",
-        f"实际完成 {initial_runs} 次初始折内训练、{extended_runs} 次延长折内训练、"
-        f"{len(all_inner)} 个折内检查点和 {len(val)-1} 次全量训练。"
-        f"各全量训练运行 {fit_budget} 步，按三折结果锁定各自预算。"
+        f"The search completed {initial_runs} initial fold runs, {extended_runs} extended fold runs, "
+        f"{len(all_inner)} fold checkpoints, and {len(val)-1} full-data training runs. "
+        f"The selected full-data budgets range from {fit_budget} updates. "
         + budget_note,
         "",
         config_table(selected, inner),
         "",
-        "## 验证集结果",
+        "## Validation results",
         "",
-        "VAL 使用 507 个检查。四次训练的平均值描述随机性，临床分的 ± 为种子间样本标准差。"
-        "原 D 为预先冻结的单份权重。",
+        "VAL uses 507 studies. The mean over four training seeds and the sample standard deviation summarize training variability. "
+        "Original D uses one previously frozen checkpoint.",
         "",
         validation_table(val),
         "",
-        f"八个比例中，按 VAL 四种子平均临床分指定 **{LABELS[ratio]}** 作为比例候选，分数并列时按 RadGraph ER 比较。"
-        "残差模型作为单独的候选。TEST 对所有新模型使用预先固定的种子 42。",
+        f"Among the eight unequal ratios, VAL nominates **{LABELS[ratio]}** using the four-seed mean clinical score, with RadGraph ER as the tiebreaker. "
+        "The residual is a separate candidate. All new TEST results use the preselected seed 42.",
         "",
-        "## 同一 TEST 上对照 A、B、C、D",
+        "## Model comparison on the same TEST split",
         "",
-        "所有行使用历史 IU X-Ray TEST 的同一 507 个病例与同一候选库。"
-        "首位内容分在排除同组、同文报告后计算。UID Recall@5 使用包含配对原报告的完整候选库。",
+        "Every row uses the historical 507 IU X-Ray TEST studies and the same candidate gallery. "
+        "Top-1 content metrics exclude same-group and identical-text reports. UID Recall@5 uses the full gallery.",
         "",
         metric_table(test, (*ABCD, *NEW_METHODS), TEST_COLUMNS),
         "",
-        "### 明确阳性与阴性",
+        "### Explicitly positive and negative findings",
         "",
-        "临床一致性是阳性与明确阴性的保留率平均，再减去两种明确翻转率的平均。"
-        "这些比率按报告中的自动标签事件计算。最高频首位占比是单份最常返回报告覆盖的查询比例。",
+        "Clinical agreement averages positive and explicit-negative preservation and subtracts the mean of the two explicit reversal rates. "
+        "These rates use automatic report labels. The most frequent top-1 share is the fraction of queries returning the single most frequently ranked report.",
         "",
         metric_table(test, (*ABCD, *NEW_METHODS), ("pos_keep", "neg_keep", "pos_flip", "neg_flip")),
         "",
-        "### 配对差值",
+        "### Paired differences",
         "",
-        "差值为候选减去同一测试病例上的对照。按病例数据组重采样计算 95% 区间，区间对应固定图库及固定权重。"
-        "pp 为百分点。",
+        "Subtract the control score from the candidate score on the same cases. The paired bootstrap resamples study groups with fixed weights and gallery. "
+        "pp denotes percentage points.",
         "",
         paired_table(test, pairs, nominees),
         "",
-        "## 结果适用范围",
+        "## Scope",
         "",
-        "TEST 曾用于项目早期的结果汇报，本轮作为锁定后回顾性对照。"
-        "VAL 的四种子波动和 TEST 的病例配对区间分别反映不同的变异来源。"
-        "临床评估使用自动报告标签，RadGraph 与 BERTScore 提供补充。患者信息由数据组代理。"
-        "本结果反映这批 IU X-Ray 检查与图库，侧别、严重程度和外部病例的表现仍有待直接评估。",
+        "TEST informed earlier project reporting and is a locked retrospective comparison here. "
+        "The four-seed VAL variation and the paired TEST intervals capture different sources of variability. "
+        "Clinical agreement uses automatic labels, with RadGraph and BERTScore as complementary metrics. Study groups stand in for patient identity. "
+        "The results apply to this IU X-Ray cohort and gallery. Laterality, severity, and external performance require separate evaluation.",
         "",
-        relative_link("原 A/B/C/D 测试记录", ORIGINAL_REPORT) + " · "
-        + relative_link("本轮锁定协议", RUN / "protocol.json") + " · "
-        + relative_link("三折搜索全结果", RUN / "inner_folds.csv") + " · "
-        + relative_link("全量训练轨迹", RUN / "full_fit_losses.csv") + " · "
-        + relative_link("逐种子 VAL", RUN / "val_all.csv") + " · "
-        + relative_link("TEST 完整表", RUN / "test_all.csv") + " · "
-        + relative_link("配对比较数据", RUN / "test_paired.json"),
+        relative_link("Original A/B/C/D TEST results", ORIGINAL_REPORT) + " · "
+        + relative_link("Local locked protocol", RUN / "protocol.json") + " · "
+        + relative_link("Local three-fold search results", RUN / "inner_folds.csv") + " · "
+        + relative_link("Local training curves", RUN / "full_fit_losses.csv") + " · "
+        + relative_link("Local per-seed VAL results", RUN / "val_all.csv") + " · "
+        + relative_link("Local full TEST results", RUN / "test_all.csv") + " · "
+        + relative_link("Local paired comparison", RUN / "test_paired.json"),
         "",
-        "## 复现",
+        "## Reproduction",
         "",
-        "在项目目录启用现有 Conda 环境后，按以下顺序运行。",
+        "From the repository root with the project Conda environment active, run:",
         "",
         "```text",
         "python experiments/fusion_residual/train.py all",

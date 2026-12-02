@@ -1,40 +1,40 @@
-# D · 双图加 W
+# Model D · Dual view with W
 
-2026-11-20 · [已执行的训练副本](../Chest_Xray_Retrieval_Clinical_Training.ipynb)
+2026-11-20 · [Clinical training notebook](../Chest_Xray_Retrieval_Clinical_Training.ipynb)
 
-## 架构
+## Architecture
 
-同次正位图 + 侧位图 → 冻结 BiomedCLIP 分别编码 → 各自单位化 → 0.5/0.5 均值 → 单位化 → 512×512 无偏置 W → 单位化 → 与冻结 BiomedCLIP 报告向量计算余弦 → 返回已有报告。
+Frontal and lateral radiographs from one study → shared frozen BiomedCLIP encoder → normalize each vector → equal mean → normalize → bias-free 512 × 512 W → L2 normalization → cosine similarity against frozen BiomedCLIP report vectors → retrieve existing reports.
 
-图像端为 ViT-B/16（224 像素），报告端为 PubMedBERT（256 token 上下文），输出均为 512 维。使用本地冻结特征记录中的 BiomedCLIP 版本 9f341de24bfb00180f1b847274256e9b65a3a32e。 只有 W 更新，共 262,144 个参数，以恒等矩阵初始化。
+The image encoder is ViT-B/16 (224 pixels) and the report encoder is PubMedBERT (256-token context). Each outputs a 512-dimensional vector. The cached features bind BiomedCLIP revision 9f341de24bfb00180f1b847274256e9b65a3a32e. Training updates W's 262,144 parameters, starting from the identity.
 
-## 训练目标
+## Training objective
 
-训练使用全量 2,362 个胸片检查，对 1,943 份规范化去重的 TRAIN 报告打分。计算每张图的目标分布时排除与之同组或同文的报告。原 S-PubMedBert 余弦给出语义目标，再按同极性 +1、反极性 −1、空白和不确定 0，给语义分数加上 13 类 CheXbert 报告标签的相容性。两种分布按 1−λ 与 λ 混合，计算交叉熵并更新 W。
+Train on all 2,362 studies and score 1,943 TRAIN reports deduplicated by normalized text. Exclude same-group and identical-text candidates when constructing each target. S-PubMedBert cosine defines the semantic target. The clinical target adjusts the semantic score using +1 for matching polarity, −1 for opposite polarity, and 0 for blank or uncertain across 13 CheXbert labels. Mix the distributions with weights 1−λ and λ and use cross-entropy to update W.
 
-## 超参数
+## Hyperparameters
 
-| 设置 | 值 |
+| Setting | Value |
 | --- | --- |
-| 优化器 | AdamW，β=[0.9, 0.999]，ε=1e-08 |
+| Optimizer | AdamW, β=[0.9, 0.999], ε=1e-08 |
 | batch size | 64 |
-| 最多更新 | 1000 |
-| 验证间隔 / 早停耐心 | 50 步 / 5 次 |
-| 学生 / 语义教师 / 临床温度 | 0.07 / 0.06128100156217449 / 0.25 |
-| 相反极性的扣分系数 | 1.0 |
-| 抽参种子 / 搜索训练种子 / 复核种子 | 1 / 42 / [43, 44, 45] |
-| 图库同分排序 seed | 2026 |
-| 训练运行 | 18 组搜索 + 3 次复核 + 1 次 λ=0 对照 |
+| Maximum updates | 1000 |
+| Validation interval / early-stopping patience | 50 updates / 5 checks |
+| Student / semantic teacher / clinical temperature | 0.07 / 0.06128100156217449 / 0.25 |
+| Reversal penalty | 1.0 |
+| Sampling / training search / confirmation seeds | 1 / 42 / [43, 44, 45] |
+| Gallery tie-breaking seed | 2026 |
+| Training runs | 18 search trials + 3 confirmation runs + 1 λ=0 control |
 
-| 参数 | 抽样范围 | 抽样方式 | 抽中值 |
+| Parameter | Sampling range | Distribution | Drawn values |
 | --- | --- | --- | --- |
-| 学习率 | [1e-05, 0.002] | log-uniform | [2.146424382164984e-05, 0.00015056253242260755, 0.0015383157091220989] |
-| 权重衰减 | [1e-05, 0.05] | log-uniform | [0.00014238203224004674, 0.03228686290249271] |
-| 临床目标权重 λ | [0.45, 1.0] | uniform | [0.6750595250030387, 0.6828295469349166, 0.905236426601243] |
+| Learning rate | [1e-05, 0.002] | log-uniform | [2.146424382164984e-05, 0.00015056253242260755, 0.0015383157091220989] |
+| Weight decay | [1e-05, 0.05] | log-uniform | [0.00014238203224004674, 0.03228686290249271] |
+| Clinical target weight λ | [0.45, 1.0] | uniform | [0.6750595250030387, 0.6828295469349166, 0.905236426601243] |
 
-**最佳 trial_008（i/j/k=[1, 0, 2]）**。学习率 0.00015056253242260755，衰减 0.00014238203224004674，λ=0.905236426601243。在 1000 次更新中选中第 950 步，VAL 医学分数 0.5084。
+**Selected trial_008 (i/j/k=[1, 0, 2]).** Learning rate 0.00015056253242260755, weight decay 0.00014238203224004674, and λ=0.905236426601243. VAL selected step 950 of 1000 updates at clinical agreement 0.5084.
 
-| 组合 | i/j/k | 学习率 | 衰减 | λ | 最佳步 | VAL 医学分数 | 选择 |
+| Trial | i/j/k | Learning rate | Weight decay | λ | Selected step | VAL Clinical agreement | Selected |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | trial_000 | 0/0/0 | 2.146424382164984e-05 | 0.00014238203224004674 | 0.6750595250030387 | 0 | 0.3351 |  |
 | trial_001 | 0/0/1 | 2.146424382164984e-05 | 0.00014238203224004674 | 0.6828295469349166 | 0 | 0.3351 |  |
@@ -44,7 +44,7 @@
 | trial_005 | 0/1/2 | 2.146424382164984e-05 | 0.03228686290249271 | 0.905236426601243 | 0 | 0.3351 |  |
 | trial_006 | 1/0/0 | 0.00015056253242260755 | 0.00014238203224004674 | 0.6750595250030387 | 500 | 0.4713 |  |
 | trial_007 | 1/0/1 | 0.00015056253242260755 | 0.00014238203224004674 | 0.6828295469349166 | 500 | 0.4719 |  |
-| trial_008 | 1/0/2 | 0.00015056253242260755 | 0.00014238203224004674 | 0.905236426601243 | 950 | 0.5084 | 最佳 |
+| trial_008 | 1/0/2 | 0.00015056253242260755 | 0.00014238203224004674 | 0.905236426601243 | 950 | 0.5084 | Best |
 | trial_009 | 1/1/0 | 0.00015056253242260755 | 0.03228686290249271 | 0.6750595250030387 | 500 | 0.4713 |  |
 | trial_010 | 1/1/1 | 0.00015056253242260755 | 0.03228686290249271 | 0.6828295469349166 | 500 | 0.4722 |  |
 | trial_011 | 1/1/2 | 0.00015056253242260755 | 0.03228686290249271 | 0.905236426601243 | 950 | 0.5081 |  |
@@ -55,63 +55,63 @@
 | trial_016 | 2/1/1 | 0.0015383157091220989 | 0.03228686290249271 | 0.6828295469349166 | 450 | 0.4991 |  |
 | trial_017 | 2/1/2 | 0.0015383157091220989 | 0.03228686290249271 | 0.905236426601243 | 450 | 0.5029 |  |
 
-[完整逐组结果](../outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/D/search/results.csv) · [最佳参数](../outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/D/search/best.json) · [最佳 W 权重](../outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/D/search/best_model.pt) · [最佳 checkpoint 的学习曲线数据](../outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/D/search/trial_008/history.csv)
+Local results for all trials (`outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/D/search/results.csv`) · Local selected parameters (`outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/D/search/best.json`) · Local selected W weights (`outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/D/search/best_model.pt`) · Local selected learning curve (`outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/D/search/trial_008/history.csv`)
 
-权重 SHA-256
+Checkpoint SHA-256
 
 dc3eaf2223665262c240ef8acf2a8575b7fe790f1a2f0b96b75a296fe52d85dd
 
-## 三个新随机种子
+## Confirmation on three new seeds
 
-| 种子 | 最佳步 | 医学分数 | 阳性保留 | 明确阴性保留 | 阳性 → 阴性 | 阴性 → 阳性 | 首位报告集中度 |
+| Seed | Selected step | Clinical agreement | Positive preservation | Explicit-negative preservation | positive → negative | negative → positive | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 43 | 550 | 0.4844 | 30.87% | 84.77% | 15.65% | 3.09% | 45.36% |
 | 44 | 1000 | 0.4973 | 32.61% | 82.88% | 13.04% | 2.98% | 31.36% |
 | 45 | 750 | 0.4935 | 32.17% | 83.91% | 14.35% | 3.04% | 39.45% |
 
-相同超参数的三次复核分数为 0.4917 ± 0.0066（均值 ± 样本标准差）。相同 HP 只关闭临床权重的 λ=0 对照分数为 0.3351，最佳步为 0；第 0 步是初始 W。搜索和三个复核用同一 VAL，复核保留各自权重，最终对照表使用原搜索胜出的权重。
+The three confirmation runs give 0.4917 ± 0.0066 (mean ± sample standard deviation). With the same hyperparameters at λ=0, the selected checkpoint is the initial W at step 0 and clinical agreement is 0.3351. Search and confirmation share the VAL split. The comparison table uses the search winner, and each repeat retains its own weights.
 
-## 排除同文跟同组后的 VAL
+## VAL with same-text and same-group reports excluded
 
-主要结果使用 507 个 VAL 查询，候选排除同数据组和大小写、空白规范化后同文的报告，每个查询剩 496–506 份。医学分数 =（阳性保留率 + 明确阴性保留率 − 两个方向的明确矛盾率）/ 2。由 230 个参考阳性事件和 1,746 个参考明确阴性事件计算，两类同权。共享阳性 P@5 的 158 个合资格查询与明确正常分组的 196 个查询分别统计。
+The main evaluation uses 507 VAL queries. Excluding same-group and identical normalized text leaves 496–506 candidates per query. Clinical agreement averages the two preservation rates and subtracts the mean of the reversal rates. The denominators are 230 reference-positive events and 1,746 explicitly negative events. Shared-positive P@5 uses 158 eligible queries. Explicit-normal P@5 uses a separate subset of 196.
 
-| 指标 | D | C | 旧 V3 D | B |
+| Metric | D | C | Historical V3 D | B |
 | --- | --- | --- | --- | --- |
-| 医学选模分数 ↑ | 0.5084 | 0.3351 | 0.3342 | 0.4708 |
-| 阳性保留率 ↑ | 33.04% | 13.91% | 28.26% | 28.70% |
-| 明确阴性保留率 ↑ | 84.31% | 81.27% | 55.67% | 83.91% |
-| 阳性 → 明确阴性 ↓ | 13.04% | 26.96% | 12.17% | 16.09% |
-| 明确阴性 → 阳性 ↓ | 2.63% | 1.20% | 4.93% | 2.35% |
-| 阳性 → 空白或不确定 ↓ | 53.91% | 59.13% | 59.57% | 55.22% |
-| 共享阳性 P@5 ↑ | 31.52% | 16.96% | 31.77% | 26.58% |
-| 明确正常子组 P@5 ↑ | 30.00% | 11.63% | 42.76% | 34.39% |
+| Clinical selection score ↑ | 0.5084 | 0.3351 | 0.3342 | 0.4708 |
+| Positive preservation ↑ | 33.04% | 13.91% | 28.26% | 28.70% |
+| Explicit-negative preservation ↑ | 84.31% | 81.27% | 55.67% | 83.91% |
+| positive → explicit negative ↓ | 13.04% | 26.96% | 12.17% | 16.09% |
+| explicit negative → positive ↓ | 2.63% | 1.20% | 4.93% | 2.35% |
+| positive → blank or uncertain ↓ | 53.91% | 59.13% | 59.57% | 55.22% |
+| Shared-positive P@5 ↑ | 31.52% | 16.96% | 31.77% | 26.58% |
+| Explicit-normal subgroup P@5 ↑ | 30.00% | 11.63% | 42.76% | 34.39% |
 | BERTScore F1 ↑ | 0.9035 | 0.8899 | 0.8893 | 0.9048 |
 | RadGraph ER F1 ↑ | 0.3131 | 0.2557 | 0.2396 | 0.3219 |
 | RadGraph complete F1 ↑ | 0.2419 | 0.1550 | 0.1754 | 0.2485 |
-| 最常返回的报告占 Top 1 | 22.09% | 54.04% | 4.93% | 29.39% |
-| Top 1 不同 UID 数 | 40 | 30 | 164 | 29 |
+| Most frequent top-1 report share | 22.09% | 54.04% | 4.93% | 29.39% |
+| Distinct top-1 UIDs | 40 | 30 | 164 | 29 |
 
-## 整库 VAL
+## Full-gallery VAL
 
-| 指标 | D |
+| Metric | D |
 | --- | --- |
-| 医学选模分数 | 0.5111 |
-| 阳性保留 | 33.48% |
-| 明确阴性保留 | 84.42% |
-| 共享阳性 P@5 | 32.28% |
+| Clinical selection score | 0.5111 |
+| Positive preservation | 33.48% |
+| Explicit-negative preservation | 84.42% |
+| Shared-positive P@5 | 32.28% |
 | BERTScore F1 | 0.9036 |
 | RadGraph ER F1 | 0.3148 |
 | UID R@1 | 0.39% |
 | UID R@5 | 4.14% |
 | UID R@10 | 6.90% |
-| 原配对报告中位排名 | 182 |
+| Median paired rank | 182 |
 
-## 历史对照与取舍
+## Historical comparison and trade-offs
 
-原 14 V3 D_semantic 使用相同的双图等权与 W。它以 paired InfoNCE 混合语义教师交叉熵训练，语义权重 0.3011662863159199，教师温度 0.06128100156217449，学生温度 0.07。AdamW 学习率 0.0001、衰减 0.0001、batch 64、seed 42。原训练到第 450 步，按教师余弦选择第 200 步。
+Historical V3 D_semantic uses the same equal-view fusion and W. It mixes paired InfoNCE with teacher cross-entropy using weight 0.3011662863159199, teacher temperature 0.06128100156217449, and student temperature 0.07. AdamW uses learning rate 0.0001, decay 0.0001, batch size 64, and seed 42. Training reaches step 450 and teacher cosine selects step 200.
 
-排除原报告后，新 D 同时改善阳性和阴性保留并减少阴性被改成阳性。阳性被改成明确阴性的比例小幅增加，明确正常 P@5 下降，首位报告的集中度也明显增加。它在本轮医学选模分数上领先，B 的 BERTScore 和 RadGraph 稍高。
+On eligible alternative reports, clinical D preserves more positives and negatives and reverses fewer explicit negatives to positive. Positive-to-negative reversals rise slightly, explicit-normal P@5 falls, and concentration increases. D leads on clinical agreement. B scores slightly higher on BERTScore and RadGraph.
 
-这是开发集结果。13 类自动标签可能漏掉侧别、程度和时间信息，标签分数与本轮训练目标相关，BERTScore 与 RadGraph 在选模后计算。数据组使用 study UID 作为患者代理并核查重复图像；患者身份仍待独立核实。TEST 保留。
+These are development results. The 13 automatic labels can miss laterality, severity, and timing. Label agreement is related to the training objective, while BERTScore and RadGraph are computed after selection. Grouping used study UIDs as patient proxies and checked duplicate radiographs. Patient-level independence remains unverified.
 
-[完整 VAL 对比](../outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/comparison.csv) · [本轮验证记录](../outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/execution.json)
+Local full VAL comparison (`outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/comparison.csv`) · Local evaluation record (`outputs/dual_view_retrieval/runs/clinical_copy_20261120/plan_260b2b66527c/execution.json`)

@@ -1,24 +1,24 @@
-# 额外拉开高分且临床矛盾的报告
+# Separating high-scoring contradictory reports
 
-实验名为 `hard_negative`。所用基础模型为 BiomedCLIP ViT-B/16 + PubMedBERT，图像输入为成对正位及侧位胸片。
+Experiment `hard_negative` uses BiomedCLIP ViT-B/16 and PubMedBERT with paired frontal and lateral radiographs.
 
-## 架构与训练
+## Architecture and training
 
-在软目标交叉熵之外，增加排序损失，拉开高分的明确矛盾候选和一致候选。
+Supplement soft cross-entropy with a ranking loss that separates high-scoring contradictory reports from compatible reports.
 
-训练包含 2,362 个检查。最终训练步数为 950，批大小为 64。基础线性头使用 AdamW，默认学习率为 0.000150562532，默认权重衰减为 5.12306503e-05。下表的设置可覆盖这些默认值。
+Training uses 2,362 studies, 950 updates, and batches of 64. The base linear head uses AdamW with default learning rate 0.000150562532 and default weight decay 5.12306503e-05. The selected configuration can override these defaults.
 
-训练以全文语义与 13 类报告判断的一致性构建软目标。不同方法如何修改该目标、特征或排序记录如下。
+The soft training targets combine full-report semantics and agreement across 13 findings.
 
-| TRAIN 选中参数 | 值 |
+| TRAIN-selected parameter | Value |
 | --- | --- |
 | family | hard_negative |
 | id | hard_negative_1 |
 | hard | 0.06 |
 
-## 三折 TRAIN 内比较
+## Three-fold comparison within TRAIN
 
-| 配置 | 超参数 | 步数 | 临床分 | 阳性保留 | 教师余弦 | 最常见首位占比 |
+| Configuration | Hyperparameters | Updates | Clinical agreement | Positive preservation | Teacher cosine | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
 | hard_negative_1 | hard=0.06 | 250 | 0.3990 | 22.8% | 0.9539 | 43.3% |
 | hard_negative_1 | hard=0.06 | 550 | 0.4348 | 26.4% | 0.9543 | 44.4% |
@@ -27,15 +27,15 @@
 | hard_negative_2 | hard=0.2 | 550 | 0.3737 | 22.5% | 0.9473 | 46.2% |
 | hard_negative_2 | hard=0.2 | 950 | 0.3790 | 22.9% | 0.9474 | 40.0% |
 
-## 507 个 VAL 检查
+## VAL results on 507 studies
 
-| 种子 | 临床分 | 阳性保留 | 明确阴性保留 | RadGraph ER F1 | BERTScore F1 | 最常见首位占比 | 整库 UID R@5 |
+| Seed | Clinical agreement | Positive preservation | Explicit-negative preservation | RadGraph ER F1 | BERTScore F1 | Most frequent top-1 share | Full-gallery UID R@5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 42 | 0.4486 | 27.0% | 84.4% | 0.3049 | 0.9026 | 55.8% | 3.7% |
 | 43 | 0.4523 | 22.2% | 85.4% | 0.2679 | 0.8951 | 61.7% | 4.1% |
 | 44 | 0.4741 | 26.5% | 82.6% | 0.2621 | 0.8931 | 57.6% | 4.5% |
 | 45 | 0.4409 | 27.0% | 82.4% | 0.3051 | 0.9029 | 48.5% | 3.6% |
 
-四种子临床分均值为 **0.4540 ± 0.0142**，± 为样本标准差。
+Clinical agreement across four seeds is **0.4540 ± 0.0142** (mean ± sample standard deviation).
 
-[全部四份权重和训练集统计量](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/models/hard_negative) · [逐病例首位报告和分数](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/hard_negative__42_report_scores.csv)
+Local checkpoints and TRAIN statistics (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/models/hard_negative`) · Local per-query report scores (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/hard_negative__42_report_scores.csv`)

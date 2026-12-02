@@ -1,59 +1,104 @@
-# Chest X-ray Report Retrieval with BiomedCLIP
+# Dual-View Chest X-Ray Report Retrieval with BiomedCLIP
 
-主文件按 assignment 方式展示数据、训练、验证和结果，每个代码单元前有中英说明。 [Chest_Xray_Retrieval.ipynb](Chest_Xray_Retrieval.ipynb)
+Given the frontal and lateral chest radiographs from one study, this project ranks existing reports by how well they describe similar findings. It studies report retrieval as a way to surface reference examples for clinicians.
 
-默认使用 **最终临床 D（Linear），第 950 步**。同次正位和侧位胸片各经冻结的 BiomedCLIP 编码并等权融合，然后通过 512×512 的无偏置线性层 W。训练 W 时用 13 项自动报告标签奖励发现与否定一致的候选报告，对明确极性矛盾扣分。 [最终模型与结果](architecture_training_20261120/FINAL_REPORT_RESULTS.md)
+## Model
 
-## 主文件结构
+Final Model D encodes each view with the same frozen BiomedCLIP image encoder. It averages the two normalized 512-dimensional vectors, normalizes the average, and applies a trainable, bias-free linear projection $W$. The ranking uses cosine similarity against precomputed BiomedCLIP embeddings of candidate reports' Impression and Findings sections.
 
-1. TA意见、数据字段与原报告构建。
-2. 患者身份审计、像素分组、显式GroupShuffleSplit、TRAIN/VAL/TEST统计。
-3. TRAIN抽样和两视图展示、重复报告分析、report-aware正例mask。
-4. A/B/C/D配置、W、对比loss、教师软目标和反向传播。
-5. A验证和图表；B的随机超参数搜索/验证/曲线；C验证和对照；D的随机超参数搜索/验证/曲线。
-6. D 的已选训练曲线、验证指标和三种子复核。
-7. 冻结 TEST 结果、临床报告对、最终总表和图表。
+Training updates only $W$. The soft targets reward semantic similarity and agreement on 13 CheXbert findings, and penalize explicit positive-to-negative and negative-to-positive reversals. The retrieval approach builds on CXR-RePaiR-R. [BiomedCLIP paper](https://pubmed.ncbi.nlm.nih.gov/42932457/) · [CXR-RePaiR paper](https://proceedings.mlr.press/v158/endo21a.html)
 
-主 Notebook 展示可选对照的模型、loss、优化器和训练循环，以及最终 D 的训练目标。Python 模块负责复用缓存、身份核验、排名、评分和推理。
+![Final Model D architecture](experiments/local_evidence/method_diagrams/01_final_d.png)
 
-## 默认使用
+## Results
 
-```bat
-conda activate COMP4471project
+All values below use the same **507 held-out IU X-Ray studies**. Clinical agreement, RadGraph ER F1, and BERTScore F1 compare the top eligible report against the reference after excluding reports from the same study group and reports with identical normalized text. UID Recall@5 uses the full gallery.
+
+| Model | Input | Clinical agreement ↑ | RadGraph ER F1 ↑ | BERTScore F1 ↑ | UID Recall@5 ↑ |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | Frontal, frozen | 0.2708 | 0.2756 | 0.8948 | **4.14%** |
+| B | Frontal, trained W | 0.4058 | 0.3073 | **0.9031** | 3.35% |
+| C | Dual view, frozen | 0.2470 | 0.2445 | 0.8879 | 1.97% |
+| **Final D** | Dual view, trained W | **0.4532** | **0.3101** | 0.9016 | 3.35% |
+
+Final D improved clinical agreement over frozen dual-view Model C by 0.2062 (paired 95% CI 0.1513–0.2599). One report accounts for 39.25% of its top-ranked outputs. The agreement score uses automatic report labels, and patient-level independence could not be verified from the available study IDs. [Evaluation protocol and results](architecture_training_20261120/FINAL_REPORT_RESULTS.md) · [Fusion and residual experiments](experiments/fusion_residual/RESULTS.md)
+
+## Install and launch
+
+Run these commands from the repository root. The pinned requirements target Python 3.11 on Windows x64 with CUDA 12.8 PyTorch wheels.
+
+```bash
+conda create -n cxr-retrieval python=3.11 pip
+conda activate cxr-retrieval
+python -m pip install -r requirements.txt
 python -m jupyterlab
 ```
 
-选择 Python (COMP4471project) kernel，重启后从头运行。默认核对数据、展示 TRAIN 样本、小张量检查和已经保存的 VAL 与 TEST 结果。新图检索入口在第 36 节。
+Open [Chest_Xray_Retrieval.ipynb](Chest_Xray_Retrieval.ipynb) and select the Python kernel from the environment you just created. The notebook shows the data split, sampling, A–D configurations, validation, optional hyperparameter search, and held-out evaluation. [Clinical training notebook](Chest_Xray_Retrieval_Clinical_Training.ipynb) shows the soft-target training and architecture comparisons.
 
-现有环境不需要重装依赖。资源已经在本地；新环境的Python依赖见requirements.txt，数据/特征/权重等大文件不随Git提交。
+### Try frozen dual-view retrieval
 
-## 可选 A/B/C/D 对照实验
+Run the following in a notebook cell from the repository root. Set the two paths to your own images of the same study. The first run downloads the pretrained BiomedCLIP checkpoint. The two example texts are a small, synthetic gallery.
 
-| 方法 | 图像输入 | 可训练部分 |
-|---|---|---|
-| A | 正位 | 无 |
-| B | 正位 | W |
-| C | 正侧位等权均值 | 无 |
-| D | 正侧位等权均值 | W |
+```python
+from pathlib import Path
 
-新B/D共用loss形式、训练预算、优化器及随机候选网格，各自通过可见的i/j/k三层循环选择最佳lr、weight decay和语义loss权重。范围与抽样数量在18a节修改；默认每轴抽2个值，各模型8组，共16个全量TRAIN搜索运行。每组从全新的W和AdamW开始，保存全部验证指标、排序表以及当前best权重。详见[HP_SEARCH_GUIDE.md](HP_SEARCH_GUIDE.md)。
+from retrieval.config import Config
+from retrieval.features import encode_images, encode_texts, normalize_rows
+from retrieval.models.biomedclip import load_encoder
 
-默认按VAL的clinical_agreement选模：阳性保留率与明确阴性保留率各占一半，空白/不确定不算保留。这是项目内的选模代理，不是医学准确率；可在配置区改用teacher cosine、finding P@5或UID R@5。B/D可能选中不同参数，调参后的差值不能单独归因于双图。
+cfg = Config()
+model, preprocess, tokenizer, _, _ = load_encoder(cfg)
+views = [Path("frontal.png"), Path("lateral.png")]
+reports = ["No pleural effusion or pneumothorax.", "Small left pleural effusion."]
 
-搜索使用seed=1；可另开RUN_REPEAT_TRAINING，以每个模型选中的参数比较uid与exact-report-aware两个正例定义，并用42/43/44三个独立seed复核，共12个额外运行。所有训练使用全部2,362个TRAIN study。W与loss、forward/backward/AdamW/VAL/早停和保存代码均在主文件可见。
+image_vectors = encode_images(views, model, preprocess, batch_size=2)
+query = normalize_rows(image_vectors.mean(axis=0, keepdims=True))
+report_vectors = encode_texts(reports, model, tokenizer, cfg)
+scores = (query @ report_vectors.T)[0]
 
-历史 B 使用 paired loss 和 R@5 选模，历史 V3 D 使用 semantic loss 和 teacher cosine 选模。可选超参数搜索写入 runs/assignment_abcd_hp_v1/plan_<hash>/，范围、候选值或选模规则变化会生成独立 plan 目录。最终临床 D 的训练流程和记录见[临床训练副本](Chest_Xray_Retrieval_Clinical_Training.ipynb)。
+for index in scores.argsort()[::-1]:
+    print(f"{scores[index]:.4f}  {reports[index]}")
+```
 
-可选实验按训练和 VAL、内容评价、冻结对照、统一 TEST 的顺序执行。 [TA_FEEDBACK_AND_NOTEBOOK_GUIDE.md](TA_FEEDBACK_AND_NOTEBOOK_GUIDE.md)
+### Use the trained Final Model D
 
-## 当前结果及解释
+The final retrieval loader verifies the original run's protocol, checkpoint, feature cache, and data manifest. The saved run and course data are local artifacts. A fresh clone can read the source and aggregate results, and use the frozen example above. Running the historical notebook results or the saved Final D demo requires the matching local artifacts under `outputs/dual_view_retrieval/`.
 
-在 507 个保留 TEST 查询上，最终 D 的医学分数为 **0.4532**，冻结双图 C 为 **0.2470**，配对差为 **+0.2062**（95% CI [+0.1513, +0.2599]）。最终 D 的 RadGraph ER F1 为 **0.3101**，BERTScore F1 为 **0.9016**。最常见首位报告占 39.25%，是结果的主要限制之一。 [对照表与评价协议](architecture_training_20261120/FINAL_REPORT_RESULTS.md)
+With those assets in place, set the two image paths in section 36 of the main notebook or use the Python API:
 
-早期 V3 D 的 VAL 记录见历史结果摘要。 [MODEL_SUMMARY.md](MODEL_SUMMARY.md)
+```python
+from retrieval.final_model import load_final_model
 
-## 新图演示和历史
+model = load_final_model()
+results = model.retrieve("frontal.png", "lateral.png", top_k=5)
+print(results.to_string(index=False))
+```
 
-Notebook 末尾填写同次检查的正位和侧位图片路径，或调用 `retrieval.final_model.load_final_model().retrieve(frontal_path, lateral_path)`。新图从 TRAIN 的 2,362 份候选报告中检索。
+The default gallery contains reports from the training split. The output includes the report text, study UID, rank, and cosine similarity.
 
-其他模型和历史证据见版本目录。切换到最终模型前的主文件已备份。 [历史索引](history/README.md) · [主文件备份](history/2026-11-21_before_final_model_main/Chest_Xray_Retrieval.ipynb)
+### Data and experiments
+
+The original cohort comes from the [IU X-Ray collection](https://pmc.ncbi.nlm.nih.gov/articles/PMC5009925/). To work with a local copy, use this layout:
+
+```text
+dataset/
+  indiana_reports.csv
+  indiana_projections.csv
+  images/images_normalized/
+```
+
+`retrieval.data_utils.prepare_data` builds the grouped manifest. Supply an audited `uid,patient_id` mapping or document the basis for a study-level proxy in `Config`. The original experiments used 2,362 train, 507 validation, and 507 test studies. The optional B/D searches use validation scores for selection, with the search ranges and controls documented in the [hyperparameter search guide](HP_SEARCH_GUIDE.md).
+
+## Repository guide
+
+| Path | Contents |
+| --- | --- |
+| `Chest_Xray_Retrieval.ipynb` | Data, model definitions, optional A–D experiments, final evaluation, and inference |
+| `Chest_Xray_Retrieval_Clinical_Training.ipynb` | Clinical targets, hyperparameter search, and architecture experiments |
+| `retrieval/` | Encoders, feature caches, data preparation, scoring, and inference |
+| `experiments/` | Follow-up experiments, aggregate results, and plotting scripts |
+| `architecture_training_20261120/` | Model configurations, ablations, and final test evidence |
+| `tests/` | Synthetic objective and report evaluation checks |
+
+Code is distributed under the [MIT license](LICENSE).

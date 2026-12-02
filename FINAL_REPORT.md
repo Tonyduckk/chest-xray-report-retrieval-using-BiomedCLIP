@@ -30,7 +30,7 @@ The primary score averages positive and explicit-negative preservation rates and
 
 The ratios shared four candidate learning-rate and weight-decay settings. For the residual model, we evaluated those settings at both hidden widths. We chose hyperparameters and checkpoints using mean clinical agreement across three grouped folds within TRAIN. Eight of the ten configurations reached the initial 1,800-step search boundary, so we extended the two best settings for each configuration and checked up to 4,800 steps. We then refit each selected configuration on all training studies with four seeds. The selected residual model used width 128 and 2,600 steps. The 1:9 variant and the matched 5:5 refit reached the extended step boundary. [Selected settings and all validation results](experiments/fusion_residual/RESULTS.md)
 
-The eight unequal ratios were compared on validation using their four-seed mean, which selected **8:2** (0.4810). The matched 5:5 refit reached 0.4600, the residual model reached 0.4625, and the original Final D checkpoint scored 0.5084. Seed 42 was fixed in advance for the new test comparisons. The two nominated test comparisons were 8:2 and the residual model against the original D. [Validation results by seed](outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/val_all.csv)
+The eight unequal ratios were compared on validation using their four-seed mean, which selected **8:2** (0.4810). The matched 5:5 refit reached 0.4600, the residual model reached 0.4625, and the original Final D checkpoint scored 0.5084. Seed 42 was fixed in advance for the new test comparisons. The two nominated test comparisons were 8:2 and the residual model against the original D. Validation results by seed (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/val_all.csv`)
 
 ## 4. Test results
 
@@ -51,19 +51,19 @@ The eight unequal ratios were compared on validation using their four-seed mean,
 | 9:1 | 0.4057 | 27.02% | 0.3121 | 0.9029 | 2.96% | 47.14% |
 | 5:5 · Residual | 0.4029 | 27.42% | 0.3111 | 0.9023 | 2.96% | 43.20% |
 
-**Table 1.** Retrospective comparison on the shared IU X-Ray test cohort. New rows use the prespecified seed-42 checkpoint. Bold values indicate the best observed value in each metric. [Full test table](outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/test_all.csv)
+**Table 1.** Retrospective comparison on the shared IU X-Ray test cohort. New rows use the prespecified seed-42 checkpoint. Bold values indicate the best observed value in each metric. Full test table (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/test_all.csv`)
 
 ![Test comparison for the original ABCD models, independent fusion ratios and residual variant](experiments/fusion_residual/Fusion_Residual_TEST.png)
 
 ### 4.1 Unequal fusion weights
 
-The **8:2** version raised RadGraph ER F1 from 0.3101 to 0.3124 and BERTScore F1 from 0.9016 to 0.9032 relative to Final D. The paired 95% interval for the RadGraph increase of 0.0023 was [−0.0042, +0.0087]. Its positive preservation fell from 32.26% to 27.82%, and the most frequent report's Top-1 share rose from 39.25% to 47.93%. Clinical agreement fell by **0.0440**, with a paired 97.5% interval of **[−0.0832, −0.0067]**. [Paired differences](outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/test_paired.json)
+The **8:2** version raised RadGraph ER F1 from 0.3101 to 0.3124 and BERTScore F1 from 0.9016 to 0.9032 relative to Final D. The paired 95% interval for the RadGraph increase of 0.0023 was [−0.0042, +0.0087]. Its positive preservation fell from 32.26% to 27.82%, and the most frequent report's Top-1 share rose from 39.25% to 47.93%. Clinical agreement fell by **0.0440**, with a paired 97.5% interval of **[−0.0832, −0.0067]**. Paired differences (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/test_paired.json`)
 
 The **6:4** version had the highest observed test clinical score among the eight unequal ratios at 0.4130 and reduced the most frequent Top-1 share to 33.73%, a reduction of 5.52 percentage points relative to D. Its clinical difference relative to the matched 5:5 refit was +0.0142 (paired 95% interval [−0.0172, +0.0457]). Because 6:4 was identified from the test table, this comparison is descriptive. [Experiment results](experiments/fusion_residual/RESULTS.md)
 
 ### 4.2 Residual connection
 
-The residual version scored 0.4029 on clinical agreement, an increase of 0.0041 over the matched 5:5 refit (paired 95% interval [−0.0249, +0.0329]). Relative to the original Final D, it increased RadGraph ER F1 by 0.0010, with a paired 95% interval of [−0.0042, +0.0063]. Clinical agreement fell by **0.0503**, with a paired 97.5% interval of **[−0.0989, −0.0059]**. Positive preservation dropped by 4.84 percentage points, and the most frequent Top-1 share rose by 3.94 points. The 97.5% intervals account for evaluating two nominated clinical comparisons against D. [Paired differences](outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/test_paired.json)
+The residual version scored 0.4029 on clinical agreement, an increase of 0.0041 over the matched 5:5 refit (paired 95% interval [−0.0249, +0.0329]). Relative to the original Final D, it increased RadGraph ER F1 by 0.0010, with a paired 95% interval of [−0.0042, +0.0063]. Clinical agreement fell by **0.0503**, with a paired 97.5% interval of **[−0.0989, −0.0059]**. Positive preservation dropped by 4.84 percentage points, and the most frequent Top-1 share rose by 3.94 points. The 97.5% intervals account for evaluating two nominated clinical comparisons against D. Paired differences (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/test_paired.json`)
 
 ## 5. Discussion and limitations
 
@@ -74,6 +74,6 @@ Final D preserved 32.26% of automatically labeled positive findings and inverted
 ## Reproducibility
 
 - [Training and model selection code](experiments/fusion_residual/train.py)
-- [Locked experiment protocol](outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/protocol.json)
-- [Scores at all training-fold checkpoints](outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/inner_folds.csv)
+- Locked experiment protocol (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/protocol.json`)
+- Scores at all training-fold checkpoints (`outputs/dual_view_retrieval/runs/fusion_residual_extended_20261130/inner_folds.csv`)
 - [Preset test evaluation](experiments/fusion_residual/test_eval.py)

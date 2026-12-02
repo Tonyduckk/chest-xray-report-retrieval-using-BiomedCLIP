@@ -6,8 +6,8 @@ import torch
 from .utils import device
 
 
-# query 与 gallery 都按 manifest 排列，每个 query 的原配对报告位于同一行号。
-# 在整个 split 的候选库排名；固定随机 gallery 顺序消除相同分数的行号偏向。
+# Queries and gallery reports follow the manifest, so paired reports share the query row index.
+# Rank the split-wide gallery with a reproducible random order for tie-breaking.
 def rank_scores(scores, gallery_seed=2026):
     """
     Rank the full report gallery and measure original-pair retrieval.

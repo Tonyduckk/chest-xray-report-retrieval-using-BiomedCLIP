@@ -1,57 +1,57 @@
-# 当前模型：14 V3 D_semantic
+# Historical model summary: V3 semantic D
 
-模型权重：`outputs/dual_view_retrieval/runs/semantic_fusion_v3/D_semantic_01_00/best.pt`。继续使用原第200步权重，训练保持暂停。
+The archived V3 D_semantic run selected update 200. Its checkpoint is stored locally at `outputs/dual_view_retrieval/runs/semantic_fusion_v3/D_semantic_01_00/best.pt`. See [Final D results](architecture_training_20261120/FINAL_REPORT_RESULTS.md) for the model used in the main notebook.
 
-## 模型与训练
+## Architecture and training
 
-`同次正位图＋侧位图 → 冻结BiomedCLIP图像编码器 → 各自归一化 → 0.5/0.5融合并归一化 → 512×512无偏置W → 归一化 → 与冻结BiomedCLIP报告向量比较cosine → 返回已有报告`
+Frontal and lateral views from one study → shared frozen BiomedCLIP encoder → normalize each view → equal-weight average and normalization → bias-free 512 × 512 W → normalize → cosine scoring against frozen BiomedCLIP report embeddings.
 
-只训练W，共262,144个参数。损失为`(1−λ)×paired InfoNCE＋λ×semantic soft-target CE`；λ=0.3011662863159199，学生温度0.07，教师温度0.06128100156217449。冻结S-PubMedBert提供训练软目标与验证选模分数，新图推理不使用教师或参考报告。
+Training updates W's 262,144 parameters. The loss is (1−λ) × paired InfoNCE + λ × semantic soft-target cross-entropy, with λ=0.3011662863159199, student temperature 0.07, and teacher temperature 0.06128100156217449. The frozen S-PubMedBert encoder supplies training targets and VAL selection scores. Inference needs only the image query and gallery.
 
-全部2,362个TRAIN study；AdamW，lr与weight decay均为1e-4，batch64。原训练450步早停，按验证teacher cosine选中第200步。梯度仅更新W，编码器和教师冻结。
+Training used all 2,362 TRAIN studies, AdamW with a learning rate and weight decay of 1e-4, and batch size 64. Training stopped after 450 updates and VAL teacher cosine selected update 200.
 
-## 2026-11-10唯一一次固定VAL评价
+## Fixed validation evaluation on 2026-11-10
 
-本次只调用一次完整评价入口，没有训练、调参、切换权重、图像编码器加载或TEST评价。使用已有图像／文本向量、BERTScore文本对缓存和RadGraph图缓存，在同一507-query、507-report的VAL候选库计算四种方法。排名不使用查询参考报告或自动标签；这些内容只在排名确定后评分。5项数组单元测试、语法检查、Notebook检查及来源／输出哈希验证通过。
+The saved evaluation reads the image and text features, BERTScore pairs, and RadGraph graphs to score four methods on the same 507 VAL queries and 507 candidate reports. Reference reports and their labels are used after ranking. Five array tests, syntax and notebook checks, and artifact hash checks passed.
 
-| 指标 | D_semantic | 冻结双图 | 冻结正位 | 随机 |
+| Metric | D_semantic | Frozen dual view | Frozen frontal | Random |
 |---|---:|---:|---:|---:|
-| 自动发现相关性 P@1 | 40.51% | 20.89% | 12.66% | 8.86% |
-| 自动发现相关性 P@5 | 33.42% | 17.59% | 14.05% | 8.73% |
-| 自动发现相关性 P@10 | 31.39% | 14.62% | 11.77% | 8.80% |
-| 阳性保留率 ↑ | 34.78% | 14.35% | 10.00% | 7.39% |
-| 阳性→明确阴性 ↓ | 10.87% | 26.52% | 27.83% | 24.78% |
-| 阳性→空白／不确定 ↓ | 54.35% | 59.13% | 62.17% | 67.83% |
-| 明确阴性→阳性 ↓ | 4.87% | 1.20% | 1.26% | 3.15% |
-| 显式正常 P@5 | 42.96% | 11.63% | 68.16% | 37.24% |
-| BERTScore F1（raw） | 0.8926 | 0.8903 | 0.9011 | 0.8893 |
-| RadGraph ER F1（partial） | 0.2599 | 0.2585 | 0.2912 | 0.2400 |
+| Automatic finding P@1 | 40.51% | 20.89% | 12.66% | 8.86% |
+| Automatic finding P@5 | 33.42% | 17.59% | 14.05% | 8.73% |
+| Automatic finding P@10 | 31.39% | 14.62% | 11.77% | 8.80% |
+| Positive preservation ↑ | 34.78% | 14.35% | 10.00% | 7.39% |
+| Positive → explicit negative ↓ | 10.87% | 26.52% | 27.83% | 24.78% |
+| Positive → blank or uncertain ↓ | 54.35% | 59.13% | 62.17% | 67.83% |
+| Explicit negative → positive ↓ | 4.87% | 1.20% | 1.26% | 3.15% |
+| Explicit-normal P@5 | 42.96% | 11.63% | 68.16% | 37.24% |
+| BERTScore F1 (raw) | 0.8926 | 0.8903 | 0.9011 | 0.8893 |
+| RadGraph ER F1 (partial) | 0.2599 | 0.2585 | 0.2912 | 0.2400 |
 | RadGraph complete F1 | 0.1973 | 0.1581 | 0.2060 | 0.1764 |
 | UID Recall@1 | 2.56% | 0.39% | 0.59% | 0.20% |
 | UID Recall@5 | 7.50% | 1.58% | 3.94% | 1.18% |
 | UID Recall@10 | 11.24% | 3.75% | 5.13% | 1.97% |
 | Median paired rank ↓ | 130 | 204 | 197 | 256 |
 
-自动发现P@K只覆盖158个有至少一个明确阳性发现的查询（31.16%），相关性定义为13类发现中共享任意一个阳性，包含Support Devices、不含No Finding。不是医生确认的参考价值或完整临床等价。显式正常子组为196例（38.66%），要求No Finding=1且没有阳性发现；剩余查询不能据此视作正常。
+Finding P@K covers 158 queries with at least one explicit positive finding (31.16%). A candidate is relevant if it shares any of the 13 positive findings, including Support Devices. The separate explicit-normal subgroup contains 196 queries (38.66%) with No Finding=1 and no positive findings.
 
-Top-1的230个原报告阳性事件中，D保留80个、明确否定25个、转为空白／不确定125个。阴性→阳性为85/1,746。均为自动标签事件，不是人工核实的诊断错误率；各指标分母不同，不能直接相加。BERTScore与RadGraph对全部507个查询求平均。
+Of 230 reference-positive events at rank 1, semantic D preserved 80, reversed 25 to explicit negative, and returned blank or uncertain for 125. Of 1,746 explicitly negative events, 85 reversed to positive. BERTScore and RadGraph average across all 507 queries.
 
-BERTScore采用RoBERTa-base第10层、idf=False、rescale_with_baseline=False，不能把0.8926解读为89.26%医学准确率。RadGraph使用已缓存的官方RadGraph-XL图和官方0.1.18奖励函数；ER为partial指标，complete进一步检查关系类型及目标词语，也不能证明完整临床等价。
+BERTScore uses RoBERTa-base layer 10 with idf=False and rescale_with_baseline=False. Its 0.8926 measures text similarity. RadGraph uses cached official RadGraph-XL graphs and the 0.1.18 scorer. The complete score checks relation types and target tokens in addition to the partial ER criteria.
 
-## 最终判断
+## Interpretation
 
-**可以作为课程final report的实验结果，但模型效果仍有限。** 可报告：相对于冻结双图，轻量W适配提高了共享阳性发现检索与阳性保留，并降低阳性→阴性转换。不能报告全面提升：阴性→阳性比例上升，正常子组弱于冻结正位，冻结正位的BERTScore、RadGraph ER和complete均更高。D的BERTScore仅比随机高约0.0033，整体语义／实体关系改善证据不强；没有显著性检验，不使用“显著优于”的结论。
+The trained adapter preserved more positive findings and reversed fewer positives to explicit negative than the frozen dual-view baseline. It also reversed more negatives to positive. Frozen frontal retrieval led on explicit-normal P@5, BERTScore, and both RadGraph scores. Semantic D's BERTScore was about 0.0033 above random.
 
-更可能的原因是：训练目标仍是通用报告嵌入相似度和配对CE，没有直接约束疾病否定、漏掉发现或关系；原报告包含正常模板、重复表达及用户决定保留的非胸部内容；均值融合和单层W的表达能力有限。这些是结合结果的解释，不是本次通过消融实验确认的因果结论。本次没有同条件的仅paired CE训练W对照，不能把完整D方案的改善单独归因于语义loss。后续可在保持框架的前提下评估更有医学区分力的训练目标，并同时检查阳性、阴性及正常子组；本次没有继续优化。
+The semantic objective uses report embeddings and a paired loss. Negation and clinical relations receive no explicit supervision in this version. Repeated templates, retained non-chest report content, and the limited projection could affect results. The comparison changed W and the loss together, so the individual effect of semantic supervision remains unmeasured.
 
-同一VAL曾用于历史多轮模型选择，本次仍属探索性验证结果。TEST未评价，不能作为独立最终测试或泛化证明。数据分组使用study UID代理，患者身份未独立核实；VAL候选包含原配对报告及重复文本。新图默认使用TRAIN 2,362份候选报告，与本次VAL507候选协议不同。
+These are descriptive results on a validation set used for earlier selection. Patient-level independence is unverified, and the gallery includes matched and repeated reports. The new-image demo uses a gallery of 2,362 TRAIN reports.
 
-完整结果：[comparison.csv](outputs/dual_view_retrieval/runs/semantic_fusion_v3/D_semantic_01_00/evaluation_v2/comparison.csv)；完整性记录：同目录`complete.json`；逐查询分数、Top-10候选及协议均已保存。用于报告的讨论与英文段落见[FINAL_REPORT_EVALUATION.md](FINAL_REPORT_EVALUATION.md)。
+The local comparison.csv (`outputs/dual_view_retrieval/runs/semantic_fusion_v3/D_semantic_01_00/evaluation_v2/comparison.csv`) and complete.json record this evaluation. See the [expanded evaluation notes](FINAL_REPORT_EVALUATION.md) for details.
 
-历史teacher cosine Top-1=0.9472647905，旧五类known-only micro-F1=0.4494382022、macro-F1=0.3792840493仅作历史记录，不作为本次主评价。历史权重及原CSV保持不变。
+Historical teacher cosine Top-1 was 0.9472647905. The earlier five-label known-only micro-F1 and macro-F1 were 0.4494382022 and 0.3792840493, respectively.
 
-## 主Notebook重构（2026-11-16）
+## Optional notebook search
 
-主文件现有87个单元、41个代码单元，包含A/B/C/D、划分、训练循环、随机HP搜索、重复、验证和最终TEST入口。B/D的训练块以np.random抽取范围内候选值，再执行i/j/k循环，保存每组表现与best-so-far；默认每个模型8组，尚未运行。新搜索的默认选模规则是clinical_agreement（阳性/明确阴性保留各半），属于项目代理；不改变本页原D按teacher选模的历史身份。
+The main notebook includes the split, A/B/C/D configurations, training loop, hyperparameter search, repeats, VAL evaluation, and held-out TEST comparison. Optional B and D searches sample NumPy ranges and save each trial and the current best. The default grid has eight trials per trainable model.
 
-本页分数仍是原已保存VAL证据；新HP搜索、report-aware对照、3seed复核和最终TEST尚未执行。本次只做数据/旧结果展示与合成测试，没有项目训练或新模型评价。运行方法见[HP_SEARCH_GUIDE.md](HP_SEARCH_GUIDE.md)与TA_FEEDBACK_AND_NOTEBOOK_GUIDE.md。
+The optional search selects using the average of positive and explicit-negative preservation. The historical D in this document was selected using teacher cosine. See the [hyperparameter search guide](HP_SEARCH_GUIDE.md) for the optional workflow.

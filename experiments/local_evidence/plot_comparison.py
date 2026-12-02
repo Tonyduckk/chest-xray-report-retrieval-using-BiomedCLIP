@@ -4,7 +4,7 @@ import re
 
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.font_manager as fonts
+
 import matplotlib.pyplot as plt
 from matplotlib.ticker import PercentFormatter
 import numpy as np
@@ -18,43 +18,43 @@ LOCAL = "local_evidence_20261201/"
 OUT = HERE / "comparison"
 CORE = ["clinical", "RadGraph_ER_F1", "pos_keep", "concentration"]
 SECONDARY = ["BERTScore_F1", "uid_r5"]
-BASELINE = "D · 原 Final D"
-ROUTER = "按病例选择策略"
+BASELINE = "D · Final Model D"
+ROUTER = "Per-study strategy selection"
 LABELS = {
-    "A": "A · 冻结正位", "B": "B · 正位 + 临床投影", "C": "C · 冻结双视图", "D": BASELINE,
-    "V3_D": "14 · V3 D_semantic", "residual": "5:5 + 残差",
-    "findings": "临床发现重排", "specificity": "候选特异性校准",
-    "varied_top5": "多样性 Top-5", "finding_top5": "发现引导 Top-5",
-    "continuation": "继续训练原损失", "positive_reward": "阳性保留损失",
-    "repetition_loss": "报告去重复损失", "joint_loss": "阳性保留 + 去重复损失",
-    "graph_plus_clinical": "图元素与临床发现预测", "graph_atoms": "全局图元素预测",
-    "adaptive_atoms": "按病例调整图信号权重",
-    "neighbors_only": "相似病例投票", "neighbors_with_D": "相似病例投票 + D",
-    "direct_utility": "直接学习匹配质量", "direct_utility_plus_D": "直接学习匹配质量 + D",
-    "weighted_joint": "联合排序", "clinically_constrained": "带临床约束的联合排序",
-    "unrestricted": "候选背景分数校准", "clinical_guard": "背景校准 + 临床筛选",
-    "balance": "按报告类型调整图谱分数",
-    "paired_only": "视图掩码模型 · 双视图", "augmented": "视图掩码模型 · 加入单视图",
-    "ensemble": "学习排序层 · 三种子集成", "expected_graph_only": "仅预期图谱匹配",
+    "A": "A · Frozen frontal", "B": "B · Frontal + clinical projection", "C": "C · Frozen dual view", "D": BASELINE,
+    "V3_D": "14 · V3 D_semantic", "residual": "5:5 + residual",
+    "findings": "Clinical finding reranking", "specificity": "Candidate specificity calibration",
+    "varied_top5": "Diverse top five", "finding_top5": "Finding-guided top five",
+    "continuation": "Continue with original loss", "positive_reward": "Positive preservation loss",
+    "repetition_loss": "Repeated-report penalty", "joint_loss": "Preservation and repetition loss",
+    "graph_plus_clinical": "Predict graph elements and findings", "graph_atoms": "Global graph element prediction",
+    "adaptive_atoms": "Per-study graph weighting",
+    "neighbors_only": "Similar-study voting", "neighbors_with_D": "Similar-study voting + D",
+    "direct_utility": "Direct match quality", "direct_utility_plus_D": "Direct match quality + D",
+    "weighted_joint": "Joint ranking", "clinically_constrained": "Clinical constraints on joint ranking",
+    "unrestricted": "Candidate background calibration", "clinical_guard": "Calibration with clinical filter",
+    "balance": "Graph score by report type",
+    "paired_only": "View masking · paired data", "augmented": "View masking · add single views",
+    "ensemble": "Learned ranker · three seeds", "expected_graph_only": "Expected graph agreement",
     "router": ROUTER,
-    "supervised_neighbors": "学习胸片间相似度", "raw_neighbors": "冻结向量找相似胸片",
-    "typed_semantic_graph": "保留极性的实体语义核", "exact_control": "精确实体对照",
-    "paired_masked": "双视图训练与随机遮挡", "extra_fit": "单视图只加入训练",
-    "extra_fit_bank": "单视图加入训练与邻居库",
-    "metric_ridge": "影像空间核回归", "shared": "共享影像空间", "separate": "图谱与临床各自学习距离",
-    "control": "线性 D 重训", "view_weight": "可变视图比例", "view_specific": "正侧位分别投影",
-    "view_dropout": "随机屏蔽视图", "whole_frame": "保留全图边缘", "patch_mean": "全图 + 图块均值",
-    "sections": "Findings / Impression 分段", "rare_findings": "少见阳性加权",
-    "polarity_cost": "调整极性与目标温度", "hard_negative": "临床困难负样本",
-    "weight_average": "训练轨迹权重平均", "visual_lora": "视觉 LoRA", "text_lora": "文本 LoRA",
-    "both_lora": "视觉 + 文本 LoRA", "clinical_axes": "13 类临床方向",
-    "neighbor": "相似训练胸片报告辅助", "hub_penalty": "降低高频候选排名",
-    "optimizer": "优化器参数搜索", "gentle_axes": "减弱临床方向",
-    "shortlist_axes": "候选内按临床方向重排", "bounded_axes": "限制临床分的改变量",
-    "seed_soup": "三个种子权重平均", "matched_control": "图监督等步数对照",
-    "radgraph": "RadGraph 指导训练", "radgraph_with_polarity": "RadGraph + 极性指导训练",
+    "supervised_neighbors": "Learned image similarity", "raw_neighbors": "Frozen-image neighbors",
+    "typed_semantic_graph": "Assertion-aware semantic graph kernel", "exact_control": "Exact entity matching",
+    "paired_masked": "Paired training with view masking", "extra_fit": "Single views in training",
+    "extra_fit_bank": "Single views in training and bank",
+    "metric_ridge": "Image-space kernel regression", "shared": "Shared image representation", "separate": "Separate graph and finding metrics",
+    "control": "Retrained linear D", "view_weight": "Unequal view fusion", "view_specific": "View-specific projections",
+    "view_dropout": "Random view dropout", "whole_frame": "Retain full radiograph", "patch_mean": "Global and mean patch features",
+    "sections": "Findings and Impression separately", "rare_findings": "Rare-positive weighting",
+    "polarity_cost": "Polarity penalties and temperature", "hard_negative": "Clinical hard negatives",
+    "weight_average": "Moving average of weights", "visual_lora": "Visual LoRA", "text_lora": "Text LoRA",
+    "both_lora": "Visual and text LoRA", "clinical_axes": "13 learned finding axes",
+    "neighbor": "Similar-study report features", "hub_penalty": "Frequent-candidate penalty",
+    "optimizer": "Optimizer hyperparameter search", "gentle_axes": "Weaker clinical-axis weighting",
+    "shortlist_axes": "Clinical reranking in shortlist", "bounded_axes": "Clipped clinical adjustment",
+    "seed_soup": "Three-seed weight average", "matched_control": "Matched continuation control",
+    "radgraph": "RadGraph training supervision", "radgraph_with_polarity": "RadGraph and polarity penalties",
 }
-LABELS.update({f"ratio_{i}0": f"{i}:{10-i}" + (" · 同流程重训" if i == 5 else "") for i in range(1, 10)})
+LABELS.update({f"ratio_{i}0": f"{i}:{10-i}" + (" · matched retraining" if i == 5 else "") for i in range(1, 10)})
 RAW_NAMES = {
     "clinical_score": "clinical", "radgraph_er": "RadGraph_ER_F1",
     "reference_positive_preservation": "pos_keep", "most_frequent_top1_share": "concentration",
@@ -95,23 +95,23 @@ def history_test():
     v3 = early[(early.model == "V3_D") & (early.gallery == "different_reports")].copy()
     v3["uid_r5"] = early[(early.model == "V3_D") & (early.gallery == "full")]["R@5"].iloc[0]
     return (
-        collect(table.iloc[:4], fusion, "ABCD 基线", "method")
-        + collect(v3, old, "历史版本", "model")
-        + collect(table.iloc[4:], fusion, "融合比例与残差", "method")
-        + collect(read(finding).query("method != 'Final_D'"), finding, "报告排序", "method")
-        + collect(read(graphs).query("method != 'Final_D'"), graphs, "近期探索", "method")
-        + collect(read(route).query("method == 'Specialist Router'"), route, "近期探索", "method",
+        collect(table.iloc[:4], fusion, "A–D baselines", "method")
+        + collect(v3, old, "Historical version", "model")
+        + collect(table.iloc[4:], fusion, "Fusion ratios and residuals", "method")
+        + collect(read(finding).query("method != 'Final_D'"), finding, "Report ranking", "method")
+        + collect(read(graphs).query("method != 'Final_D'"), graphs, "Recent variants", "method")
+        + collect(read(route).query("method == 'Specialist Router'"), route, "Recent variants", "method",
                   {"Specialist Router": ROUTER})
-        + collect(read(supervised).query("method == 'supervised_neighbors'"), supervised, "近期探索", "method")
-        + collect(read(transfer).query("method == 'metric_ridge'"), transfer, "近期探索", "method")
-        + collect(read(indexed).query("method == 'three_metric_ensemble'"), indexed, "近期探索", "method",
-                  {"three_metric_ensemble":"三种子影像相似度集成"})
-        + collect(read(shared).query("method != 'Final D'"), shared, "收尾实验", "method",
-                  {"clinical_consensus_only":"双视图临床共享表示"})
-        + collect(read(phrases).query("method != 'Final D'"), phrases, "收尾实验", "method",
-                  {"unscoped_phrases":"局部短语匹配"})
-        + collect(read(native).query("method != 'Final D'"), native, "收尾实验", "method",
-                  {"native_side_differences":"原图局部差值"})
+        + collect(read(supervised).query("method == 'supervised_neighbors'"), supervised, "Recent variants", "method")
+        + collect(read(transfer).query("method == 'metric_ridge'"), transfer, "Recent variants", "method")
+        + collect(read(indexed).query("method == 'three_metric_ensemble'"), indexed, "Recent variants", "method",
+                  {"three_metric_ensemble":"Three-seed image similarity ensemble"})
+        + collect(read(shared).query("method != 'Final D'"), shared, "Final exploratory runs", "method",
+                  {"clinical_consensus_only":"Shared clinical view representation"})
+        + collect(read(phrases).query("method != 'Final D'"), phrases, "Final exploratory runs", "method",
+                  {"unscoped_phrases":"Local phrase matching"})
+        + collect(read(native).query("method != 'Final D'"), native, "Final exploratory runs", "method",
+                  {"native_side_differences":"Native region differences"})
     )
 
 
@@ -135,26 +135,26 @@ def recent_val():
     supervised = "supervised_neighbors_20261201/val.csv"
     masked = "masked_neighbors_20261201/val.csv"
     return (
-        collect(regional.iloc[[0]], region, "基线", "method", {"Final_D": BASELINE})
-        + collect(regional.iloc[1:], region, "区域与文本匹配", "method",
-                  {"trained_mean": "区域 / 句子匹配 · 训练均值", "untrained": "区域 / 句子匹配 · 冻结"})
-        + part("atoms/val.csv", "图元素预测", "method != 'Final_D'")
-        + collect(s, spatial, "图元素预测", "method", {"spatial_mean": "区域图元素预测 · 三种子均值"})
-        + part("adaptive/val.csv", "图元素预测")
-        + part("neighbor_reports_clean/val.csv", "相似病例投票")
-        + collect(read(calibration).query("method != 'Final_D'"), calibration, "候选校准", "method")
-        + collect(read(prior).query("method == 'balance'"), prior, "候选校准", "method")
-        + part("augment_utility/val.csv", "直接匹配 · 双视图对照", "data == 'paired'")
-        + part("augment_utility/val.csv", "直接匹配 · 加 366 例单视图", "data == 'augmented'")
-        + part("masked_heads/val_means.csv", "视图掩码 · 三种子均值", "arm != 'final_d'", key="arm")
-        + part("learned_ranker/val.csv", "病例排序", "method == 'ensemble'")
-        + part("specialist_router/val.csv", "病例排序", "method in ('router', 'expected_graph_only')")
-        + part("entity_semantics/typed_kernel/val.csv", "图谱实体语义")
-        + collect(read(supervised).query("method != 'Final_D'"), supervised, "胸片间学习相似度", "method")
-        + collect(read(masked).query("method != 'Final_D'"), masked, "胸片间学习相似度", "method")
-        + part("dual_metric_neighbors/val.csv", "影像距离对照", "method != 'Final_D'")
-        + part("finding_router/val.csv", "病例选择", "method == 'ensemble'",
-               names={"ensemble": "预测发现保留与极性错误"})
+        collect(regional.iloc[[0]], region, "Baseline", "method", {"Final_D": BASELINE})
+        + collect(regional.iloc[1:], region, "Region–text matching", "method",
+                  {"trained_mean": "Region–sentence matching · trained mean", "untrained": "Region–sentence matching · frozen"})
+        + part("atoms/val.csv", "Graph-element prediction", "method != 'Final_D'")
+        + collect(s, spatial, "Graph-element prediction", "method", {"spatial_mean": "Regional graph elements · three seeds"})
+        + part("adaptive/val.csv", "Graph-element prediction")
+        + part("neighbor_reports_clean/val.csv", "Similar-study voting")
+        + collect(read(calibration).query("method != 'Final_D'"), calibration, "Candidate calibration", "method")
+        + collect(read(prior).query("method == 'balance'"), prior, "Candidate calibration", "method")
+        + part("augment_utility/val.csv", "Direct match · dual-view control", "data == 'paired'")
+        + part("augment_utility/val.csv", "Direct match · add 366 single-view studies", "data == 'augmented'")
+        + part("masked_heads/val_means.csv", "View masking · three-seed mean", "arm != 'final_d'", key="arm")
+        + part("learned_ranker/val.csv", "Study-specific ranking", "method == 'ensemble'")
+        + part("specialist_router/val.csv", "Study-specific ranking", "method in ('router', 'expected_graph_only')")
+        + part("entity_semantics/typed_kernel/val.csv", "Semantic graph entities")
+        + collect(read(supervised).query("method != 'Final_D'"), supervised, "Learned image similarity", "method")
+        + collect(read(masked).query("method != 'Final_D'"), masked, "Learned image similarity", "method")
+        + part("dual_metric_neighbors/val.csv", "Image metric controls", "method != 'Final_D'")
+        + part("finding_router/val.csv", "Per-study selection", "method == 'ensemble'",
+               names={"ensemble": "Predict preservation and reversals"})
     )
 
 
@@ -167,28 +167,28 @@ def earlier_val():
     first = "clinical_copy_20261120/plan_260b2b66527c/comparison.csv"
     initial = read(first).query("gallery == 'different_reports' and model != 'D'")
     found = read(findings).query("family != 'Final_D'").copy()
-    found["model"] = [LABELS[name] + (f" · {step} 步" if step else "")
+    found["model"] = [LABELS[name] + (f" · {step} updates" if step else "")
                        for name, step in zip(found.family, found.step, strict=True)]
-    old = collect(read(fusion).query("method == 'D'"), fusion, "基线", "method")
+    old = collect(read(fusion).query("method == 'D'"), fusion, "Baseline", "method")
     architecture = ROOT / "architecture_training_20261120/FINAL_REPORT_RESULTS.md"
     selected_weights = []
     for line in architecture.read_text(encoding="utf-8").splitlines():
         match = re.match(r"\| \[([^]]+)\]\([^)]*\) \| ([\d.]+) \| (.+?) \| ([\d.]+) \| ([\d.]+)% \|", line)
         if match:
             name, clinical, check, graph, modal = match.groups()
-            selected_weights.append(dict(name=name + (" · 第 0 步" if "第 0 步" in check else ""),
-                                experiment="旧结构比较 · β=0 选定权重", source=architecture.relative_to(ROOT).as_posix(),
+            selected_weights.append(dict(name=name + (" · Step 0" if "(step 0)" in check.lower() else ""),
+                                experiment="Earlier heads · selected weights at β=0", source=architecture.relative_to(ROOT).as_posix(),
                                 clinical=float(clinical), RadGraph_ER_F1=float(graph),
                                 pos_keep=np.nan, concentration=float(modal)/100, BERTScore_F1=np.nan, uid_r5=np.nan))
     if len(selected_weights) != 13:
         raise ValueError("Historical architecture table is incomplete")
     return (
-        old + collect(initial, first, "临床目标初次比较", "model", {"B": "B · 初次临床投影"})
-        + collect(read(fusion).query("method != 'D'"), fusion, "融合比例与残差 · 四种子均值", "method")
-        + collect(read(graphs).query("method != 'final_d'"), graphs, "图监督训练 · 四种子均值", "method")
-        + collect(found, findings, "发现与重复惩罚", "model"),
-        old + collect(read(followup).query("family != 'deployed'"), followup, "重新训练 · 多种子均值", "family")
-        + collect(read(fixed).query("method != 'control'"), fixed, "固定原 D 权重", "method"),
+        old + collect(initial, first, "First clinical objective comparison", "model", {"B": "B · first clinical projection"})
+        + collect(read(fusion).query("method != 'D'"), fusion, "Fusion and residuals · four-seed mean", "method")
+        + collect(read(graphs).query("method != 'final_d'"), graphs, "Graph supervision · four-seed mean", "method")
+        + collect(found, findings, "Finding and repetition penalties", "model"),
+        old + collect(read(followup).query("family != 'deployed'"), followup, "Retraining · multi-seed mean", "family")
+        + collect(read(fixed).query("method != 'control'"), fixed, "Original D weights held fixed", "method"),
         old + selected_weights,
     )
 
@@ -200,19 +200,19 @@ def local_evidence_val():
     tail = LOCAL + "visual_tail_clinical/val.csv"
     prototypes = "report_prototypes_20261201/val.csv"
     return (
-        collect(read(clinical).query("method == 'Final_D'"), clinical, "基线", "method", {"Final_D": BASELINE})
-        + collect(read(clinical).query("method == 'neighbor_baseline'"), clinical, "基线", "method",
+        collect(read(clinical).query("method == 'Final_D'"), clinical, "Baseline", "method", {"Final_D": BASELINE})
+        + collect(read(clinical).query("method == 'neighbor_baseline'"), clinical, "Baseline", "method",
                   {"neighbor_baseline": LABELS["supervised_neighbors"]})
-        + collect(read(clinical).query("seed == -1"), clinical, "影像提示 · 三种子集成", "method",
-                  {"global": "全图影像", "prompt": "全图和局部影像提示"})
-        + collect(read(blend), blend, "校准阳性与阴性概率", "method",
-                  {"likelihood_blend":"按发现校准概率融合", "logistic_stack":"逻辑回归融合"})
+        + collect(read(clinical).query("seed == -1"), clinical, "Image prompts · three-seed ensemble", "method",
+                  {"global": "Global view", "prompt": "Global and local image prompts"})
+        + collect(read(blend), blend, "Calibrated finding probabilities", "method",
+                  {"likelihood_blend":"Calibrated probability fusion", "logistic_stack":"Logistic stacking"})
         + collect(read(moments).query("method in ('global_only','global_plus_regions')"), moments,
-                  "区域特征统计", "method", {"global_only":"全图统计探针", "global_plus_regions":"全图与区域统计探针"})
+                  "Regional feature statistics", "method", {"global_only":"Global-only probe", "global_plus_regions":"Global and regional statistics probe"})
         + collect(read(tail).query("seed == -1 and mode != 'Final_D'"), tail,
-                  "视觉尾部 · 三种子集成", "mode", {"frozen_tail":"冻结尾部", "attention_lora":"微调末层注意力"})
-        + collect(read(prototypes).query("method != 'Final_D'"), prototypes, "报告图像原型", "method",
-                  {"support":"支持病例原型", "support_minus_near_misses":"支持与矛盾病例原型"})
+                  "Visual tail · three-seed ensemble", "mode", {"frozen_tail":"Frozen tail", "attention_lora":"Final attention LoRA"})
+        + collect(read(prototypes).query("method != 'Final_D'"), prototypes, "Report-image prototypes", "method",
+                  {"support":"Supporting studies", "support_minus_near_misses":"Support minus contradictory studies"})
     )
 
 
@@ -224,24 +224,24 @@ def vote_val():
     indexed = LOCAL + "index_supervised_neighbors/val.csv"
     tournament = read(candidates)
     return (
-        collect(read(condition).query("method == 'Final_D'"), condition, "基线", "method", {"Final_D":BASELINE})
-        + collect(read(condition).query("method == 'neighbor'"), condition, "基线", "method",
+        collect(read(condition).query("method == 'Final_D'"), condition, "Baseline", "method", {"Final_D":BASELINE})
+        + collect(read(condition).query("method == 'neighbor'"), condition, "Baseline", "method",
                   {"neighbor":LABELS["supervised_neighbors"]})
         + collect(read(condition).query("method == 'conditional' and seed == -1"), condition,
-                  "训练病例投票 · 三种子集成", "method", {"conditional":"按发现学习影像距离"})
+                  "TRAIN voting · three-seed ensemble", "method", {"conditional":"Finding-specific image distance"})
         + collect(read(vote).query("method == 'end_to_end_vote' and seed == -1"), vote,
-                  "训练病例投票 · 三种子集成", "method", {"end_to_end_vote":"用报告排名训练影像投票"})
+                  "TRAIN voting · three-seed ensemble", "method", {"end_to_end_vote":"Report-trained image voting"})
         + collect(read(indexed).query("method != 'Final_D' and seed == -1"), indexed,
-                  "训练病例投票 · 三种子集成", "method",
-                  {"paired_control":"只用报告监督", "label_index":"附加 TRAIN 索引标签监督"})
+                  "TRAIN voting · three-seed ensemble", "method",
+                  {"paired_control":"Report-only supervision", "label_index":"Additional TRAIN index labels"})
         + collect(tournament[tournament.method.str.contains("tournament|disagreement")],
-                  candidates, "候选两两比较", "method",
-                  {"uniform_tournament":"两两比较", "uniform_tournament_clinical_guard":"两两比较 + 临床过滤",
-                   "same_labels_disagreement":"加重同标签分歧",
-                   "same_labels_disagreement_clinical_guard":"加重同标签分歧 + 临床过滤"})
-        + collect(read(joint).query("method != 'Final_D'"), joint, "残差嵌入训练", "method",
-                  {"image_projection":"训练影像映射","dual_projection":"训练影像与报告映射",
-                   "clinical_geometry":"加入图谱与矛盾监督", "clinical_geometry_whitened":"加入共享白化"})
+                  candidates, "Pairwise candidate comparison", "method",
+                  {"uniform_tournament":"Pairwise voting", "uniform_tournament_clinical_guard":"Pairwise voting + clinical filter",
+                   "same_labels_disagreement":"Weight disagreement under shared labels",
+                   "same_labels_disagreement_clinical_guard":"Weighted disagreement + clinical filter"})
+        + collect(read(joint).query("method != 'Final_D'"), joint, "Residual embedding training", "method",
+                  {"image_projection":"Learn image projection","dual_projection":"Learn image and report projections",
+                   "clinical_geometry":"Graph and contradiction supervision", "clinical_geometry_whitened":"Shared whitening"})
     )
 
 
@@ -250,15 +250,15 @@ def view_val():
     shared = LOCAL + "shared_view_metric/val.csv"
     phrases = "localized_phrases_20261201/val.csv"
     return (
-        collect(read(native).query("method == 'Final_D'"), native, "基线", "method", {"Final_D":BASELINE})
-        + collect(read(native).query("method != 'Final_D' and seed == -1"), native, "原始影像裁剪", "method",
-                  {"center":"中心裁剪", "native_full":"加入保留比例的全图",
-                   "native_tiles":"加入四块局部平均", "native_side_differences":"保留左右及上下差异"})
-        + collect(read(shared).query("method != 'Final_D' and seed == -1"), shared, "双视图共享表示", "method",
-                  {"image_consensus":"只用影像监督", "clinical_consensus":"报告监督 + 保留原影像",
-                   "clinical_consensus_only":"报告监督的共享表示"})
-        + collect(read(phrases).query("method != 'Final_D'"), phrases, "区域图谱短语", "method",
-                  {"unscoped_phrases":"局部短语匹配", "localized_phrases":"局部短语匹配 + 解剖范围"})
+        collect(read(native).query("method == 'Final_D'"), native, "Baseline", "method", {"Final_D":BASELINE})
+        + collect(read(native).query("method != 'Final_D' and seed == -1"), native, "Native-image cropping", "method",
+                  {"center":"Center crop", "native_full":"Add aspect-preserving full view",
+                   "native_tiles":"Add four-tile mean", "native_side_differences":"Add left–right and top–bottom differences"})
+        + collect(read(shared).query("method != 'Final_D' and seed == -1"), shared, "Shared dual-view representation", "method",
+                  {"image_consensus":"Image-only supervision", "clinical_consensus":"Report supervision with original features",
+                   "clinical_consensus_only":"Shared space with report supervision"})
+        + collect(read(phrases).query("method != 'Final_D'"), phrases, "Regional graph phrases", "method",
+                  {"unscoped_phrases":"Local phrase matching", "localized_phrases":"Phrases with anatomic scope"})
     )
 
 
@@ -267,51 +267,44 @@ def legacy_val():
     source = archive / "source/MODEL_SUMMARY.md"
     registry = archive / (
         "artifacts/outputs/dual_view_retrieval/runs/adaptation_v4_20261107/val/clinical_registry_v5.csv")
-    names = ["历史 D_all", "rich_211", "V16 · 003", "V17 · decision17_309", "V19 · raddino19_279"]
+    names = ["Historical D_all", "rich_211", "V16 · 003", "V17 · decision17_309", "V19 · raddino19_279"]
     lines = [line.replace("*", "").split("|")[2:7] for line in source.read_text(encoding="utf-8").splitlines()
              if line.startswith("|") and any(key in line for key in
-                ("历史 `D_all`", "`rich_211` |", "V16 `003` |", "V17 `decision17_309`", "V19 `raddino19_279`，"))]
+                 ("`D_all`", "`rich_211` |", "V16 `003` |", "V17 `decision17_309`", "V19 `raddino19_279`"))]
     if len(lines) != len(names):
         raise ValueError("The legacy summary table changed")
     records = []
     for name, values in zip(names, lines, strict=True):
         micro, _, positives, _, graph = [float(s.strip().rstrip("%")) for s in values]
-        records.append(dict(name=name, experiment="早期临床实验", source=source.relative_to(ROOT).as_posix(),
+        records.append(dict(name=name, experiment="Early clinical experiments", source=source.relative_to(ROOT).as_posix(),
                             mention_micro_F1_13=micro, pos_keep=positives/100, RadGraph_ER_F1=graph))
     head = pd.read_csv(registry, low_memory=False).set_index("method").loc["head_023"]
-    records.append(dict(name="head_023", experiment="早期临床实验", source=registry.relative_to(ROOT).as_posix(),
+    records.append(dict(name="head_023", experiment="Early clinical experiments", source=registry.relative_to(ROOT).as_posix(),
                         mention_micro_F1_13=head.mention_micro_F1_13,
                         pos_keep=head.reference_positive_preservation_13, RadGraph_ER_F1=head.radgraph_ER_F1,
                         uid_r5=head["UID_R@5_descriptive"]))
     path = "semantic_fusion_v3/D_semantic_01_00/evaluation_v2/comparison.csv"
     labels = {"D_semantic": LABELS["V3_D"], "Frozen_dual": LABELS["C"],
-              "Frozen_frontal": LABELS["A"], "Random": "随机"}
+              "Frozen_frontal": LABELS["A"], "Random": "Random"}
     for row in read(path).to_dict("records"):
-        records.append(dict(name=labels[row["method"]], experiment="早期 V3 · 全候选库",
+        records.append(dict(name=labels[row["method"]], experiment="Early V3 · full gallery",
                             source=(RUNS / path).relative_to(ROOT).as_posix(),
                             pos_keep=row["pos_keep"], RadGraph_ER_F1=row["RadGraph_ER_F1"], uid_r5=row["R@5"]))
     return records
 
 
 def font():
-    windows_font = Path("C:/Windows/Fonts/msyh.ttc")
-    if windows_font.exists():
-        fonts.fontManager.addfont(windows_font)
-        return fonts.FontProperties(fname=windows_font).get_name()
-    for family in ("Noto Sans CJK SC", "Microsoft YaHei", "SimHei"):
-        if family in fonts.get_font_names():
-            return family
-    raise RuntimeError("Install a CJK font to render the chart labels")
+    return "DejaVu Sans"
 
 
 def chart(records, filename, title, subtitle, footer, *, secondary=False, custom_panels=None):
     fore, faint, lines, bg = "#142434", "#617286", "#E3EAF1", "#FAFCFE"
     colors = {"base": "#52408C", "router": "#007F77", "other": "#35648F"}
     panels = [
-        ("clinical", "临床一致性 ↑", .50, (0, .65)),
+        ("clinical", "Clinical agreement ↑", .50, (0, .65)),
         ("RadGraph_ER_F1", "RadGraph ER F1 ↑", .35, (0, .43)),
-        ("pos_keep", "阳性保留率 ↑", None, (0, .69)),
-        ("concentration", "最高频首位占比 ↓", None, (0, .90)),
+        ("pos_keep", "Positive preservation ↑", None, (0, .69)),
+        ("concentration", "Top-1 concentration ↓", None, (0, .90)),
     ]
     if secondary:
         panels += [("BERTScore_F1", "BERTScore F1 ↑", None, (.87, .923)),
@@ -386,39 +379,39 @@ def chart(records, filename, title, subtitle, footer, *, secondary=False, custom
 def main():
     plt.rcParams.update({"font.family": font(), "axes.unicode_minus": False})
     OUT.mkdir(exist_ok=True)
-    score_note = "虚线是目标（临床一致性 50%，RadGraph ER F1 35%）。首位占比越低，检索越少集中在同一份报告。"
+    score_note = "Dashed lines mark the targets of 50% clinical agreement and 35% RadGraph ER F1. Lower top-1 share means less concentration."
     test, recent = history_test(), recent_val()
     early, followup, architectures = earlier_val()
     figures = [
-        ("test_models", test, "历史 TEST · 模型对比", "507 例胸片 · 内容指标对比不同报告 · UID Recall@5 使用全库",
-         score_note + "  — 表示未测。", True),
-        ("val_recent_models", recent, "VAL · 近期探索", "507 例胸片 · 同口径 Top-1 · 单视图对照使用同一套训练设置",
-         score_note + "  单视图只加入训练。", False),
-        ("val_local_evidence_models", local_evidence_val(), "VAL · 局部影像与末层微调",
-         "507 例胸片 · 同口径 Top-1 · 模型在 TRAIN 三折中选参", score_note, False),
-        ("val_vote_models", vote_val(), "VAL · 病例度量与候选比较",
-         "507 例胸片 · 同口径 Top-1 · 使用 TRAIN 分组选择配置", score_note, False),
-        ("val_view_models", view_val(), "VAL · 原图裁剪、视图共享和区域短语",
-         "507 例胸片 · 同口径 Top-1 · 裁剪和共享表示均为三种子集成", score_note, False),
-        ("val_prior_models", early, "VAL · 融合、图监督与发现实验", "507 例胸片 · 同口径 Top-1 · 多种子实验使用记录的均值",
+        ("test_models", test, "Historical TEST · model comparison", "507 studies · Content metrics use eligible alternative reports · UID Recall@5 uses the full gallery",
+         score_note + "  — indicates unavailable.", True),
+        ("val_recent_models", recent, "VAL · recent experiments", "507 studies · Matched top-1 evaluation · Single-view controls share the same training settings",
+         score_note + " Single-view studies are added to training.", False),
+        ("val_local_evidence_models", local_evidence_val(), "VAL · local image features and visual-tail adaptation",
+         "507 studies · Matched top-1 evaluation · Selection within three TRAIN folds", score_note, False),
+        ("val_vote_models", vote_val(), "VAL · study metrics and candidate comparisons",
+         "507 studies · Matched top-1 evaluation · Grouped TRAIN selection", score_note, False),
+        ("val_view_models", view_val(), "VAL · image crops, shared views, and regional phrases",
+         "507 studies · Matched top-1 evaluation · Crop and shared view methods use three-seed ensembles", score_note, False),
+        ("val_prior_models", early, "VAL · fusion, graph supervision, and finding penalties", "507 studies · Matched top-1 evaluation · Recorded means for multi-seed experiments",
          score_note, False),
-        ("val_biomedclip_models", followup, "VAL · BiomedCLIP 微调与固定权重对照",
-         "507 例胸片 · 同口径 Top-1 · 两组分别为重新训练和固定原 D 权重", score_note, False),
-        ("val_old_architectures", architectures, "VAL · 旧结构对照",
-         "β=0 的选定权重。标为第 0 步的结构复用了原 Final D 的输出。",
-         score_note + "  — 表示汇总表未记录。", False),
+        ("val_biomedclip_models", followup, "VAL · BiomedCLIP adaptation and fixed-weight comparisons",
+         "507 studies · Matched top-1 evaluation · Retrained and fixed original D groups", score_note, False),
+        ("val_old_architectures", architectures, "VAL · earlier projection architectures",
+         "Selected weights with β=0. Step 0 reproduces the original Final D ranking.",
+         score_note + "  — indicates unavailable.", False),
     ]
     rows = []
     for filename, records, title, subtitle, footer, secondary in figures:
         chart(records, filename, title, subtitle, footer, secondary=secondary)
         rows.extend({**{k: v for k, v in r.items() if k != "position"}, "panel": filename} for r in records)
     archive = legacy_val()
-    chart(archive, "archive_models", "早期归档 · 原始评价口径",
-          "包含阶段代表模型与曾讨论的 head_023、14 V3 D_semantic。",
-          "旧 micro-F1 和现行临床一致性指标定义不同。早期全候选库与现行不同报告库的得分应各自解读。 — 表示未测或缺失。",
-          custom_panels=[("mention_micro_F1_13", "旧 13 类 micro-F1 ↑", None, (0, .68)),
+    chart(archive, "archive_models", "Early archived models · original evaluation",
+          "Representative historical models including head_023 and V3 D_semantic.",
+          "Earlier micro-F1 and current clinical agreement use different definitions. Interpret results within each recorded gallery. — indicates unavailable.",
+          custom_panels=[("mention_micro_F1_13", "Earlier 13-label micro-F1 ↑", None, (0, .68)),
                          ("RadGraph_ER_F1", "RadGraph ER F1 ↑", None, (0, .43)),
-                         ("pos_keep", "阳性保留率 ↑", None, (0, .75)),
+                         ("pos_keep", "Positive preservation ↑", None, (0, .75)),
                          ("uid_r5", "UID Recall@5 ↑", None, (0, .105))])
     rows.extend({**{k: v for k, v in r.items() if k != "position"}, "panel": "archive_models"} for r in archive)
     pd.DataFrame(rows).to_csv(OUT / "model_scores.csv", index=False, encoding="utf-8-sig")

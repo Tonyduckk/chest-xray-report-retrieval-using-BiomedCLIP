@@ -1,16 +1,16 @@
-# 限制临床分数对原始余弦分数的改变量
+# Clipped clinical score adjustment
 
-实验名为 `bounded_axes`。所用基础模型为 BiomedCLIP ViT-B/16 + PubMedBERT，图像输入为成对正位及侧位胸片。
+Experiment `bounded_axes` uses BiomedCLIP ViT-B/16 and PubMedBERT with paired frontal and lateral radiographs.
 
-## 架构与训练
+## Architecture and training
 
-每个查询的临床加分减去其在当前合格图库的均值，再限制到正负 cap 范围，最后与图文余弦相加。
+Center the clinical score over the eligible gallery, clip it to the positive and negative cap, and add it to the cosine score.
 
-训练包含 2,362 个检查。最终训练步数为 950，批大小为 64。基础线性头使用 AdamW，默认学习率为 0.000150562532，默认权重衰减为 5.12306503e-05。下表的设置可覆盖这些默认值。
+Training uses 2,362 studies, 950 updates, and batches of 64. The base linear head uses AdamW with default learning rate 0.000150562532 and default weight decay 5.12306503e-05. The selected configuration can override these defaults.
 
-训练以全文语义与 13 类报告判断的一致性构建软目标。不同方法如何修改该目标、特征或排序记录如下。
+The soft training targets combine full-report semantics and agreement across 13 findings.
 
-| TRAIN 选中参数 | 值 |
+| TRAIN-selected parameter | Value |
 | --- | --- |
 | id | t27 |
 | family | bounded_axes |
@@ -18,11 +18,11 @@
 | cap | 0.025 |
 | axes | 0.16 |
 | ridge | 0.25 |
-| 继承的完整基础配置 | {"spec": {"family": "polarity_cost", "id": "polarity_cost_1", "clinical_temp": 0.17, "flip_cost": 1.4}, "step": 950} |
+| Inherited base configuration | {"spec": {"family": "polarity_cost", "id": "polarity_cost_1", "clinical_temp": 0.17, "flip_cost": 1.4}, "step": 950} |
 
-## 三折 TRAIN 内比较
+## Three-fold comparison within TRAIN
 
-| 配置 | 超参数 | 步数 | 临床分 | 阳性保留 | 教师余弦 | 最常见首位占比 |
+| Configuration | Hyperparameters | Updates | Clinical agreement | Positive preservation | Teacher cosine | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- | --- |
 | t11 | base=control, cap=0.004, axes=0.16, ridge=0.25 | 950 | 0.4396 | 28.7% | 0.9543 | 38.5% |
 | t12 | base=control, cap=0.012, axes=0.16, ridge=0.25 | 950 | 0.4435 | 29.3% | 0.9541 | 37.9% |
@@ -31,23 +31,23 @@
 | t26 | base=polarity_cost, cap=0.012, axes=0.16, ridge=0.25 | 950 | 0.4533 | 33.1% | 0.9527 | 32.1% |
 | t27 | base=polarity_cost, cap=0.025, axes=0.16, ridge=0.25 | 950 | 0.4564 | 33.9% | 0.9525 | 30.6% |
 
-## 507 个 VAL 检查
+## VAL results on 507 studies
 
-| 种子 | 临床分 | 阳性保留 | 明确阴性保留 | RadGraph ER F1 | BERTScore F1 | 最常见首位占比 | 整库 UID R@5 |
+| Seed | Clinical agreement | Positive preservation | Explicit-negative preservation | RadGraph ER F1 | BERTScore F1 | Most frequent top-1 share | Full-gallery UID R@5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 42 | 0.5055 | 36.5% | 82.4% | 0.2959 | 0.9018 | 44.6% | 4.5% |
 | 43 | 0.4956 | 33.0% | 82.6% | 0.2950 | 0.9011 | 25.6% | 4.7% |
 | 44 | 0.5180 | 38.3% | 82.0% | 0.2917 | 0.9007 | 35.7% | 4.7% |
 | 45 | 0.5145 | 37.0% | 82.2% | 0.2932 | 0.9009 | 45.6% | 4.5% |
 
-四种子临床分均值为 **0.5084 ± 0.0100**，± 为样本标准差。
+Clinical agreement across four seeds is **0.5084 ± 0.0100** (mean ± sample standard deviation).
 
-[全部四份权重和训练集统计量](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/tradeoff/models/bounded_axes) · [逐病例首位报告和分数](../../../outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/bounded_axes__42_report_scores.csv)
+Local checkpoints and TRAIN statistics (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/tradeoff/models/bounded_axes`) · Local per-query report scores (`outputs/dual_view_retrieval/runs/biomedclip_followup_20261122/validation/bertscore/bounded_axes__42_report_scores.csv`)
 
-## 用主 Notebook 原权重直接比较
+## Comparison with the original checkpoint held fixed
 
-| 临床分 | 阳性保留 | 明确阴性保留 | RadGraph ER F1 | BERTScore F1 | 最常见首位占比 |
+| Clinical agreement | Positive preservation | Explicit-negative preservation | RadGraph ER F1 | BERTScore F1 | Most frequent top-1 share |
 | --- | --- | --- | --- | --- | --- |
 | 0.5104 | 34.3% | 83.0% | 0.3048 | 0.9019 | 21.3% |
 
-相对当前 D 的临床差值为 +0.0020，配对 95% 区间为 [-0.0150, +0.0191]。此处只做探索性比较。
+The exploratory difference in clinical agreement against Final D is +0.0020 (paired 95% CI [-0.0150, +0.0191]).
