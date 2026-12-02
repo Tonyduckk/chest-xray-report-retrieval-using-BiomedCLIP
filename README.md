@@ -8,7 +8,7 @@ Final Model D encodes each view with the same frozen BiomedCLIP image encoder. I
 
 Training updates only $W$. The soft targets reward semantic similarity and agreement on 13 CheXbert findings, and penalize explicit positive-to-negative and negative-to-positive reversals. The retrieval approach builds on CXR-RePaiR-R. [BiomedCLIP paper](https://pubmed.ncbi.nlm.nih.gov/42932457/) · [CXR-RePaiR paper](https://proceedings.mlr.press/v158/endo21a.html)
 
-![Final Model D architecture](experiments/local_evidence/method_diagrams/01_final_d.png)
+![Final Model D architecture](docs/figures/final_d.png)
 
 ## Results
 
@@ -21,20 +21,21 @@ All values below use the same **507 held-out IU X-Ray studies**. Clinical agreem
 | C | Dual view, frozen | 0.2470 | 0.2445 | 0.8879 | 1.97% |
 | **Final D** | Dual view, trained W | **0.4532** | **0.3101** | 0.9016 | 3.35% |
 
-Final D improved clinical agreement over frozen dual-view Model C by 0.2062 (paired 95% CI 0.1513–0.2599). One report accounts for 39.25% of its top-ranked outputs. The agreement score uses automatic report labels, and patient-level independence could not be verified from the available study IDs. [Evaluation protocol and results](architecture_training_20261120/FINAL_REPORT_RESULTS.md) · [Fusion and residual experiments](experiments/fusion_residual/RESULTS.md)
+Final D improved clinical agreement over frozen dual-view Model C by 0.2062 (paired 95% CI 0.1513–0.2599). One report accounts for 39.25% of its top-ranked outputs. The agreement score uses automatic report labels, and patient-level independence remains unverified. [Final Model D training and evaluation](docs/Final_Model_D.md) · [Final report](docs/COMP4471_Final_Report.pdf) · [A–D test figure](docs/figures/abcd_test_metrics.png)
 
 ## Install and launch
 
-Run these commands from the repository root. The pinned requirements target Python 3.11 on Windows x64 with CUDA 12.8 PyTorch wheels.
+Run these commands from the repository root. The pinned requirements cover Jupyter, BiomedCLIP, projection training, and report evaluation in Python 3.11 on Windows x64. GPU execution uses an NVIDIA driver compatible with the CUDA 12.8 PyTorch wheels.
 
 ```bash
 conda create -n cxr-retrieval python=3.11 pip
 conda activate cxr-retrieval
 python -m pip install -r requirements.txt
+python -m pip check
 python -m jupyterlab
 ```
 
-Open [Chest_Xray_Retrieval.ipynb](Chest_Xray_Retrieval.ipynb) and select the Python kernel from the environment you just created. The notebook shows the data split, sampling, A–D configurations, validation, optional hyperparameter search, and held-out evaluation. [Clinical training notebook](Chest_Xray_Retrieval_Clinical_Training.ipynb) shows the soft-target training and architecture comparisons.
+Open the main notebook and select the Python kernel from the environment you just created. It shows the data split, study sampling, A–D comparisons, held-out evaluation, and image retrieval. The clinical training notebook shows how the soft targets are built and how validation selects the linear projection. [Main notebook](Chest_Xray_Retrieval.ipynb) · [Clinical training notebook](Chest_Xray_Retrieval_Clinical_Training.ipynb)
 
 ### Try frozen dual-view retrieval
 
@@ -63,9 +64,9 @@ for index in scores.argsort()[::-1]:
 
 ### Use the trained Final Model D
 
-The final retrieval loader verifies the original run's protocol, checkpoint, feature cache, and data manifest. The saved run and course data are local artifacts. A fresh clone can read the source and aggregate results, and use the frozen example above. Running the historical notebook results or the saved Final D demo requires the matching local artifacts under `outputs/dual_view_retrieval/`.
+The final retrieval loader verifies the saved protocol, checkpoint, feature cache, and data manifest. These assets are kept locally under `outputs/dual_view_retrieval/`. The notebooks use these files to reproduce the saved validation and test comparisons. On a fresh clone, start with the frozen example above.
 
-With those assets in place, set the two image paths in section 36 of the main notebook or use the Python API:
+With those assets in place, set the two image paths in section 36 of the main notebook or run the Python example below.
 
 ```python
 from retrieval.final_model import load_final_model
@@ -77,9 +78,9 @@ print(results.to_string(index=False))
 
 The default gallery contains reports from the training split. The output includes the report text, study UID, rank, and cosine similarity.
 
-### Data and experiments
+### Data, training, and evaluation
 
-The original cohort comes from the [IU X-Ray collection](https://pmc.ncbi.nlm.nih.gov/articles/PMC5009925/). To work with a local copy, use this layout:
+The original cohort comes from the [IU X-Ray collection](https://pmc.ncbi.nlm.nih.gov/articles/PMC5009925/). Place a local copy in the following layout.
 
 ```text
 dataset/
@@ -88,17 +89,24 @@ dataset/
   images/images_normalized/
 ```
 
-`retrieval.data_utils.prepare_data` builds the grouped manifest. Supply an audited `uid,patient_id` mapping or document the basis for a study-level proxy in `Config`. The original experiments used 2,362 train, 507 validation, and 507 test studies. The optional B/D searches use validation scores for selection, with the search ranges and controls documented in the [hyperparameter search guide](HP_SEARCH_GUIDE.md).
+`retrieval.data_utils.prepare_data` builds the grouped manifest. Supply an audited `uid,patient_id` mapping or document the basis for a study-level proxy in `Config`. The split contains 2,362 training, 507 validation, and 507 test studies. Final D was selected on validation and then scored on the fixed test gallery. [Selected settings and evaluation protocol](docs/Final_Model_D.md)
+
+The clinical training notebook expects matching CheXbert label caches for TRAIN and VAL. Section 14 defines the cache paths, sections 15–20 show the targets and training loop, and sections 34–39 show the dual-view projection search. With the matching local inputs, set `RUN_ARCH_TRAINING = True` in section 35 to run that search. The main notebook reads the saved Final D learning curve and VAL results in sections 27–28 and the held-out comparison in sections 34–35.
+
+The code downloads the semantic teacher and BERTScore model as needed. If you are producing CheXbert labels, `python -m retrieval.chexbert_assets` downloads the official source and weights used by the labeler.
+
+Cached RadGraph scoring uses the included scoring functions and the matching local annotations. Regenerating the original RadGraph-XL annotations requires the archived worker, weights, tokenizer, and isolated runtime with `radgraph==0.1.18` and `transformers==4.39.3`. The main environment uses `transformers==4.35.2`. [RadGraph scoring source](external/RadGraph_metrics/README.md)
 
 ## Repository guide
 
 | Path | Contents |
 | --- | --- |
-| `Chest_Xray_Retrieval.ipynb` | Data, model definitions, optional A–D experiments, final evaluation, and inference |
-| `Chest_Xray_Retrieval_Clinical_Training.ipynb` | Clinical targets, hyperparameter search, and architecture experiments |
+| `Chest_Xray_Retrieval.ipynb` | Dataset, model comparisons, final evaluation, and inference |
+| `Chest_Xray_Retrieval_Clinical_Training.ipynb` | Clinical soft targets, projection training, and validation |
 | `retrieval/` | Encoders, feature caches, data preparation, scoring, and inference |
-| `experiments/` | Follow-up experiments, aggregate results, and plotting scripts |
-| `architecture_training_20261120/` | Model configurations, ablations, and final test evidence |
+| `docs/` | Final report, selected training configuration, results, and figures |
 | `tests/` | Synthetic objective and report evaluation checks |
 
 Code is distributed under the [MIT license](LICENSE).
+
+The code for this project was developed with assistance from OpenAI Codex.

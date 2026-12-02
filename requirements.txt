@@ -1,7 +1,6 @@
-# Target: Python 3.11, Windows x64. Versions retained for the saved V3 model.
-# Install from the repository root: python -m pip install -r requirements.txt
-# All project/Notebook dependencies below use exact versions.
-# Standard-library modules (pathlib, json, etc.) come with Python.
+# Python 3.11 on Windows x64. Pinned packages for the public notebooks and retrieval API.
+# Install with python -m pip install -r requirements.txt from the repository root.
+# pip resolves their dependencies. See README.md for data and model assets.
 --extra-index-url https://download.pytorch.org/whl/cu128
 
 # GPU runtime: matched official CUDA 12.8 wheels.
@@ -39,3 +38,6 @@ ipywidgets==8.1.5
 
 # Independent report-text evaluation (separate from the semantic teacher).
 bert-score==0.3.13
+
+# Cached RadGraph scoring uses the bundled reward functions.
+# New RadGraph-XL annotations use a separate archived runtime described in README.md.

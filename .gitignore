@@ -19,11 +19,17 @@
 !/external/RadGraph_metrics/LICENSE
 !/external/RadGraph_metrics/README.md
 
-# Local course material and diagrams containing dataset examples
+# Local experiment code, results and course materials
+/experiments/
+/architecture_training_20261120/
+/clinical_training_20261120/
+/FINAL_REPORT.md
+/FINAL_REPORT_EVALUATION.md
+/HP_SEARCH_GUIDE.md
+/MODEL_SUMMARY.md
 /PROJECT_HANDOFF.md
-/presentation/*.pptx
-/presentation/Final_Model_D_Architecture*.png
-/experiments/local_evidence/method_diagrams/training/*.png
+/TA_FEEDBACK_AND_NOTEBOOK_GUIDE.md
+/presentation/
 
 # Evaluation scratch space, local environments and caches
 /tests/tmp*/
