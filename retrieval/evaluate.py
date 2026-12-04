@@ -3,9 +3,6 @@
 import numpy as np
 import torch
 
-from .utils import device
-
-
 # Queries and gallery reports follow the manifest, so paired reports share the query row index.
 # Rank the split-wide gallery with a reproducible random order for tie-breaking.
 def rank_scores(scores, gallery_seed=2026):
@@ -50,5 +47,6 @@ def score_features(features, adapter=None):
     images = features.images
     if adapter is not None:
         adapter.eval()
-        images = adapter(torch.from_numpy(images).to(device())).cpu().numpy()
+        target_device = next(adapter.parameters()).device
+        images = adapter(torch.from_numpy(images).to(target_device)).cpu().numpy()
     return images @ features.texts.T

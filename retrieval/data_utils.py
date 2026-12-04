@@ -33,8 +33,8 @@ def prepare_data(cfg):
     """
     if cfg.patient_map_csv is None:
         if not cfg.allow_study_proxy or not cfg.study_proxy_reason.strip():
-            raise ValueError("Provide patient_map_csv, or verify the one-study-per-patient "
-                             "provenance and set allow_study_proxy=True plus study_proxy_reason.")
+            raise ValueError("Provide a verified patient map, or document why study UIDs "
+                             "are used as a proxy by setting allow_study_proxy and study_proxy_reason.")
     reports_path = cfg.data_dir / "indiana_reports.csv"
     projections_path = cfg.data_dir / "indiana_projections.csv"
     reports = pd.read_csv(reports_path, dtype=str, keep_default_na=False)

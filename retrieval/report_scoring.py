@@ -79,7 +79,7 @@ def evaluate_bertscore(cfg, bundle, *, output_dir=None):
             gc.collect()
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
-    directory = Path(output_dir) if output_dir is not None else cfg.run_dir / bundle["split"]
+    directory = Path(output_dir) if output_dir is not None else cfg.output_dir / bundle["split"]
     directory.mkdir(parents=True, exist_ok=True)
     records = []
     for name, frame in bundle["report_queries"].items():

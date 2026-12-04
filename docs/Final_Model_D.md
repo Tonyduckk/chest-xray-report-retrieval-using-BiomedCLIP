@@ -25,7 +25,7 @@ Training uses all 2,362 training studies and a gallery of 1,943 distinct normali
 | Training budget | 1,000 updates, with VAL every 50 updates |
 | Selected update | 950 |
 
-The clinical notebook shows the target construction, training loop, and checkpoint selection. [Clinical training notebook](../Chest_Xray_Retrieval_Clinical_Training.ipynb)
+The clinical notebook constructs the targets, demonstrates the gradient, refits the projection, and repeats training on VAL. The main notebook trains B and D and carries the selected weights into the held-out evaluation. [Clinical training notebook](../Chest_Xray_Retrieval_Clinical_Training.ipynb)
 
 ## Validation
 
@@ -45,4 +45,4 @@ The 507 TEST studies share the same candidate gallery. For clinical agreement, R
 
 The paired improvement in clinical agreement over frozen Model C is **+0.2062** (95% CI **[0.1513, 0.2599]**). Final D preserves 32.26% of reference-positive findings, and one report accounts for 39.25% of its top-ranked outputs. The study uses automatic report metrics and groups cases by study UID. Patient-level independence and clinician-rated usefulness remain unverified.
 
-The new-image demo ranks 2,362 training-study reports. It requires the locked Final D weights, feature cache, and report manifest described in the README. [Main notebook](../Chest_Xray_Retrieval.ipynb) · [Final report](COMP4471_Final_Report.pdf) · [A–D test figure](figures/abcd_test_metrics.png)
+The tables above summarize the final report. The main notebook recreates the A–D comparison using the published configurations and saves the newly fitted weights. Its image demo then ranks 2,362 training-study reports. [Run instructions](../README.md) · [Main notebook](../Chest_Xray_Retrieval.ipynb) · [Final report](COMP4471_Final_Report.pdf) · [A–D test figure](figures/abcd_test_metrics.png)

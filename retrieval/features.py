@@ -142,9 +142,7 @@ def extract_features(cfg, splits=("train", "val"), *, final_test=False):
         cfg, revision=metadata["resolved_revision"] if metadata else None)
     versions = {name: importlib.metadata.version(name) for name in
                 ("torch", "torchvision", "open_clip_torch", "transformers", "timm")}
-    # Transform repr includes a Python function address that changes on kernel
-    # restart. Compare its stable text, but retain old serialized protocols so
-    # existing train/val features and checkpoints keep their original identity.
+    # Ignore the function address embedded in the transform repr across kernels.
     stable_repr = lambda value: re.sub(r" at 0x[0-9a-fA-F]+", "", value)
     current = {**_identity(cfg), "resolved_revision": revision,
                "preprocess": stable_repr(repr(preprocess)), "versions": versions}
@@ -226,7 +224,7 @@ def load_features(cfg, split):
             raise ValueError("Cached vectors are not unit length")
     images = (frontal if cfg.view == "frontal" else lateral if cfg.view == "lateral" else
               normalize_rows(cfg.fusion_alpha * frontal + (1 - cfg.fusion_alpha) * lateral))
-    # Preserve historical identities exactly for frontal and equal-mean runs.
+    # Distinguish weighted fusion from the equal-mean configuration.
     fusion_id = ("mean_fusion_v1" if cfg.view != "dual" or cfg.fusion_alpha == 0.5 else
                  f"weighted_fusion_v1:{cfg.fusion_alpha:.17g}")
     signature = hashlib.sha256(f"{expected}:{cfg.view}:{fusion_id}".encode()).hexdigest()

@@ -54,7 +54,7 @@ def label_reports(cfg, texts, *, batch_size=4):
         raise ValueError("CheXbert requires nonempty report strings")
     if not isinstance(batch_size, int) or batch_size < 1:
         raise ValueError("CheXbert batch_size must be positive")
-    assets = ensure_chexbert(cfg, download=False)
+    assets = ensure_chexbert(cfg)
     protocol = {"format": "chexbert_report_labels_v2", "assets": assets,
                 "conditions": CONDITIONS, "max_length": 512,
                 "codes": {"0": "blank", "1": "positive", "2": "negative", "3": "uncertain"},

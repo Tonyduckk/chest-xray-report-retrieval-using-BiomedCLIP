@@ -12,6 +12,7 @@ open_clip_torch==2.23.0
 transformers==4.35.2
 timm==0.9.12
 huggingface-hub==0.26.2
+filelock==4.2.9
 
 # Model loading/tokenization dependencies, also explicitly pinned.
 tokenizers==0.15.2
@@ -39,5 +40,4 @@ ipywidgets==8.1.5
 # Independent report-text evaluation (separate from the semantic teacher).
 bert-score==0.3.13
 
-# Cached RadGraph scoring uses the bundled reward functions.
-# New RadGraph-XL annotations use a separate archived runtime described in README.md.
+# RadGraph-XL uses the distinct Transformers version in requirements-radgraph.txt.
