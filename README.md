@@ -18,7 +18,7 @@ python -m pip install --no-deps --target models/radgraph_runtime -r requirements
 python -m pip check
 ```
 
-RadGraph-XL uses Transformers 4.39.3 in a local worker, and the main environment uses 4.35.2. The second install places the RadGraph runtime in its own directory and uses PyTorch from the main environment. To run the other metrics with only the main requirements, set `COMPUTE_RADGRAPH = False` in section 12 of the main notebook. [RadGraph package](https://pypi.org/project/radgraph/0.1.18/)
+RadGraph-XL uses Transformers 4.39.3 in a local worker, and the main environment uses 4.35.2. The second install places the RadGraph runtime in its own directory and uses PyTorch from the main environment. To run the other metrics with only the main requirements, set `COMPUTE_RADGRAPH = False` in section 2 of the notebook you run. [RadGraph package](https://pypi.org/project/radgraph/0.1.18/)
 
 ### 2. Put the IU X-Ray files in `dataset/`
 
@@ -41,11 +41,11 @@ The code builds a shared frontal–lateral cohort and a fixed grouped split of 2
 python -m jupyterlab
 ```
 
-Open the main notebook, select the environment's Python kernel, and choose **Run → Run All Cells**. It builds the split, shows sample X-ray pairs, fits B and D, selects checkpoints on VAL, scores A–D on TEST, plots the comparison, and retrieves five reports for an example image pair. The clinical notebook shows the loss and repeats the D training on three additional seeds. [Main notebook](Chest_Xray_Retrieval.ipynb) · [Clinical training notebook](Chest_Xray_Retrieval_Clinical_Training.ipynb)
+Open the main notebook, select the environment's Python kernel, and choose **Run → Run All Cells**. It includes separate sections for the data split, X-ray samples, A–D configurations, training, validation, learning curves, and the held-out comparison. The clinical notebook also shows the clinical target and loss in detail, with optional architecture experiments in sections 34–46. [Main notebook](Chest_Xray_Retrieval.ipynb) · [Clinical training notebook](Chest_Xray_Retrieval_Clinical_Training.ipynb)
 
 The first run downloads pretrained BiomedCLIP, S-PubMedBert, CheXbert, RoBERTa, and RadGraph assets as needed. It creates features, projections, learning curves, and score tables under `outputs/notebook_reproduction/`. Later runs reuse the matching encoder and label caches and refit the projections. Allow time for the first image and report encoding pass.
 
-The default training cells use the reported settings. Enable `TUNE` in section 10 to try additional learning rates, weight decays, and clinical weights. The notebook displays every trial and saves the best VAL checkpoint for each trained model.
+The default training cells refit the reported settings and repeat the selected B and D fits with three additional seeds. Enable `SEARCH_B` or `SEARCH_D` in section 2 to try additional combinations of learning rate, weight decay, and clinical weight. The notebook displays every trial and saves the best VAL checkpoint for each trained model. In the clinical notebook, enable `RUN_ARCH_TRAINING` in section 35 to compare architecture variants on VAL.
 
 ## Approach and results
 
@@ -81,7 +81,7 @@ print(results.to_string(index=False))
 | Path | Contents |
 | --- | --- |
 | `Chest_Xray_Retrieval.ipynb` | Dataset, training, validation, held-out test, and retrieval |
-| `Chest_Xray_Retrieval_Clinical_Training.ipynb` | Clinical soft targets, loss, and seed repeats |
+| `Chest_Xray_Retrieval_Clinical_Training.ipynb` | Clinical soft targets, seed repeats, optional VAL architecture experiments, and held-out evaluation |
 | `retrieval/` | Shared encoders, data preparation, training, scoring, and inference |
 | `docs/` | Final report, model settings, and result figures |
 | `tests/` | Synthetic checks for the training objective and report metrics |
